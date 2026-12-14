@@ -27,10 +27,13 @@ Types are defined in `src/domain/types.ts`.
   quick check doesn't count. With sync, one exception: if the same card is reviewed on two devices before they sync,
   both reviews are kept but the schedule comes from the later one, so the count is one lower than the history.
 - A rubric's ID is its card's ID. Saving a changed rubric increments `version`; it never changes the card's
-  `contentVersion` or schedule.
+  `contentVersion` or schedule. A rubric is stored in the form the editor saves it: every list present (possibly
+  empty), text trimmed with no blank entries, and an ID on every criterion. A backup or sync change holding anything
+  else is refused, as is an assessment whose copy of its rubric isn't in that form.
 - An assessment's ID is the attempt it evaluated, which is also the review's ID once the attempt is committed. It is
-  written only for the current, revealed attempt, and only if the card version and rubric version still match. Writing
-  one never changes a schedule. `score`, `label`, and `suggestedRating` (1–3, never 4) are computed by the app from the
+  written only for the current, revealed attempt, and only if the card version still matches and the stored rubric is
+  the one it was graded against (same version and content). Its `criticalMisconceptions` are entries from its rubric's
+  list. Writing one never changes a schedule. `score`, `label`, and `suggestedRating` (1–3, never 4) are computed by the app from the
   validated criterion results; an `unable_to_assess` result has `score: null`, `label: "unable"`, no criteria, and no
   suggestion. The review commit copies the learner's rating into `finalRating` in the same transaction.
 - `quickChecksSinceRecall` is at most 2. A full-recall review resets it to 0.

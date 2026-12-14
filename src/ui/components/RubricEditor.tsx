@@ -130,7 +130,7 @@ export function RubricEditor({ card }: { card: Card }) {
     setErrors([]);
     try {
       const result = await ai.client.draftRubric(
-        { question: card.question, referenceAnswer: card.answer },
+        { configId: ai.availability.info.configId ?? '', question: card.question, referenceAnswer: card.answer },
         ai.availability.info.timeoutMs,
       );
       const draftCheck = validateRubricContent(result.rubric);
@@ -140,15 +140,18 @@ export function RubricEditor({ card }: { card: Card }) {
       setDrafted(typeof result.model === 'string' ? result.model : 'the model');
     } catch (err) {
       setProblem(`${err instanceof Error ? err.message : String(err)} Nothing was changed; you can write the rubric yourself.`);
+      if (err instanceof AiClientError && err.kind === 'ai-config-changed') ai.reconfirm();
     } finally {
       setBusy(null);
     }
   }
 
   const canDraft = ai.mode === 'server' && ai.availability.state === 'ready';
+  // A draft or a save replaces the form when it finishes, so the form is locked until then rather than losing edits.
+  const locked = busy !== null;
 
   return (
-    <section className="rubric" aria-labelledby={`${id}-title`}>
+    <section className="rubric" aria-labelledby={`${id}-title`} aria-busy={locked}>
       <h2 id={`${id}-title`} className="section__title">
         Rubric for AI feedback <span className="muted">(optional)</span>
       </h2>
@@ -182,7 +185,7 @@ export function RubricEditor({ card }: { card: Card }) {
       ) : null}
 
       {form.criteria.map((c, i) => (
-        <fieldset className="rubric__criterion" key={i}>
+        <fieldset className="rubric__criterion" key={i} disabled={locked}>
           <legend>Criterion {i + 1}</legend>
           <div className="field">
             <label htmlFor={`${id}-d${i}`} className="field__label">
@@ -252,6 +255,7 @@ export function RubricEditor({ card }: { card: Card }) {
           <textarea
             id={`${id}-m`}
             rows={2}
+            disabled={locked}
             aria-describedby={`${id}-m-hint`}
             value={form.criticalMisconceptions}
             onChange={(e) => setForm({ ...form, criticalMisconceptions: e.target.value })}

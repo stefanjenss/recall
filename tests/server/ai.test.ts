@@ -10,6 +10,7 @@ import { GRADING_SYSTEM_PROMPT } from '../../src/ai/prompt';
 import type { GradeRequest } from '../../src/ai/protocol';
 import type { Card, Rubric } from '../../src/domain/types';
 import {
+  aiConfigId,
   AiError,
   createAiService,
   openAiCompatibleComplete,
@@ -36,7 +37,9 @@ const config: AiConfig = {
 };
 
 const fixture = FIXTURES[0]!;
+const configId = aiConfigId(config);
 const request: GradeRequest = {
+  configId,
   attemptId: 'attempt-1',
   cardId: 'card-1',
   cardVersion: 1,
@@ -181,6 +184,32 @@ describe('server routes', () => {
     expect(raw).not.toContain('provider-secret');
   });
 
+  it('names its setup by provider, model, and address, not by key', async () => {
+    const { client } = server(replies(good));
+    expect((await client.info()).configId).toBe(configId);
+    expect(aiConfigId({ ...config, apiKey: 'rotated-key' })).toBe(configId);
+    for (const changed of [
+      { model: 'other-model' },
+      { baseUrl: 'https://api.example.com/v1' },
+      { provider: 'anthropic' as const, baseUrl: null },
+    ]) {
+      expect(aiConfigId({ ...config, ...changed })).not.toBe(configId);
+    }
+  });
+
+  it('refuses a request made for another setup before anything is sent', async () => {
+    // The page checked a local model; the server has since been switched to a hosted one.
+    const { client } = server(replies(good), { baseUrl: 'https://api.example.com/v1' });
+    const grade = await failure(client.grade(request));
+    expect(grade.kind).toBe('ai-config-changed');
+    expect(grade.message).toMatch(/nothing was sent/);
+    const draft = await failure(client.draftRubric({ configId, question: 'q', referenceAnswer: 'a' }));
+    expect(draft.kind).toBe('ai-config-changed');
+    const { configId: _omitted, ...unnamed } = request;
+    expect((await failure(client.grade(unnamed as GradeRequest))).kind).toBe('bad-request');
+    expect(calls).toHaveLength(0);
+  });
+
   it('grades: sends only the card, rubric, and answer as data, and returns the checked evaluation', async () => {
     const { client } = server(replies(good));
     const result = await client.grade(request);
@@ -259,6 +288,7 @@ describe('server routes', () => {
     ['an unknown status', { ...good, status: 'pass' }],
     ['unable to assess without a reason', { ...good, status: 'unable_to_assess' }],
     ['an oversized explanation', { ...good, explanation: 'x'.repeat(4000) }],
+    ['a misconception the rubric doesn’t list', { ...good, criticalMisconceptions: ['Thinks NULL equals zero'] }],
   ])('rejects %s as malformed, with nothing to display', async (_name, reply) => {
     const { client } = server(replies(reply));
     const err = await failure(client.grade(request));
@@ -325,11 +355,11 @@ describe('server routes', () => {
         criticalMisconceptions: [],
       }),
     );
-    const draft = await client.draftRubric({ question: fixture.question, referenceAnswer: fixture.referenceAnswer });
+    const draft = await client.draftRubric({ configId, question: fixture.question, referenceAnswer: fixture.referenceAnswer });
     expect(draft.rubric.criteria.map((c) => c.id)).toEqual(['c1', 'c2']);
     expect(draft.promptVersion).toBe('recall-rubric-v1');
     const bad = server(replies({ criteria: [], criticalMisconceptions: [] }));
-    expect((await failure(bad.client.draftRubric({ question: 'q', referenceAnswer: 'a' }))).kind).toBe('ai-malformed');
+    expect((await failure(bad.client.draftRubric({ configId, question: 'q', referenceAnswer: 'a' }))).kind).toBe('ai-malformed');
   });
 
   it('an older server without AI routes is reported as not supporting it', async () => {
@@ -403,6 +433,14 @@ describe('browser evaluator', () => {
     expect((await failure((await evaluator(answer(tampered))).grade({ attempt, card, rubric }, T0))).kind).toBe('ai-malformed');
   });
 
+  it('sends the setup it was shown, so a changed server refuses the request', async () => {
+    const shown = await server(replies(good)).client.info();
+    const { client } = server(replies(good), { model: 'a-hosted-model' });
+    const err = await failure(createServerEvaluator(client, shown).grade({ attempt, card, rubric }, T0));
+    expect(err.kind).toBe('ai-config-changed');
+    expect(calls).toHaveLength(0);
+  });
+
   it('refuses to send an answer with nothing typed', async () => {
     const err = await failure((await evaluator()).grade({ attempt: { ...attempt, response: '  ' }, card, rubric }, T0));
     expect(err.kind).toBe('bad-request');
@@ -411,7 +449,7 @@ describe('browser evaluator', () => {
 });
 
 describe('OpenAI-compatible adapter', () => {
-  const run = (fetchImpl: (url: string, init?: RequestInit) => Promise<Response>) =>
+  const run = (fetchImpl: (url: string, init?: RequestInit) => Promise<Response>, another: () => void = () => undefined) =>
     openAiCompatibleComplete(
       config,
       fetchImpl,
@@ -421,6 +459,7 @@ describe('OpenAI-compatible adapter', () => {
       schemaName: 'recall_evaluation',
       schema: { type: 'object' },
       signal: new AbortController().signal,
+      another,
     });
   const reply = (message: unknown, extra: Record<string, unknown> = {}, status = 200) =>
     new Response(JSON.stringify({ choices: [{ message, ...extra }] }), { status });
@@ -444,14 +483,34 @@ describe('OpenAI-compatible adapter', () => {
     expect(body.tools).toBeUndefined();
   });
 
-  it('falls back to plain JSON mode when the provider rejects a schema', async () => {
+  it('falls back to plain JSON mode when the provider rejects a schema, counting the second request', async () => {
     const formats: string[] = [];
-    await run(async (_url, init) => {
-      const format = JSON.parse(String(init!.body)).response_format.type;
-      formats.push(format);
-      return format === 'json_schema' ? new Response('{}', { status: 400 }) : reply({ content: '{}' });
-    });
+    let counted = 0;
+    await run(
+      async (_url, init) => {
+        const format = JSON.parse(String(init!.body)).response_format.type;
+        formats.push(format);
+        return format === 'json_schema' ? new Response('{}', { status: 400 }) : reply({ content: '{}' });
+      },
+      () => (counted += 1),
+    );
     expect(formats).toEqual(['json_schema', 'json_object']);
+    expect(counted).toBe(1);
+  });
+
+  it('the fallback request counts against the daily limit', async () => {
+    const sent: string[] = [];
+    const complete = openAiCompatibleComplete(config, async (_url, init) => {
+      const format = JSON.parse(String(init!.body)).response_format.type;
+      sent.push(format);
+      return format === 'json_schema' ? new Response('{}', { status: 400 }) : reply({ content: JSON.stringify(good) });
+    });
+    const service = createAiService({ ...config, dailyLimit: 1 }, { complete, now: () => now });
+    await expect(service.grade(request)).rejects.toMatchObject({ code: 'ai-limit' });
+    expect(sent).toEqual(['json_schema']);
+    const roomy = createAiService({ ...config, dailyLimit: 2 }, { complete, now: () => now });
+    await expect(roomy.grade(request)).resolves.toMatchObject({ attemptId: 'attempt-1' });
+    await expect(roomy.grade({ ...request, attemptId: 'attempt-2' })).rejects.toMatchObject({ code: 'ai-limit' });
   });
 
   it.each([

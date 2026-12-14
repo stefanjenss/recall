@@ -1252,8 +1252,8 @@ export function createRepository(name: string = DB_NAME, options: RepositoryOpti
 
   /**
    * Store an AI assessment for the current, revealed attempt. It is bound to
-   * the attempt, the card version, and the rubric version it was graded
-   * against; if any of them has moved on, nothing is stored. One assessment
+   * the attempt, the card version, and the rubric (version and content) it was
+   * graded against; if any of them has moved on, nothing is stored. One assessment
    * per attempt: a second save returns the first. Never touches a schedule.
    */
   async function saveAssessment(sessionId: string, assessment: Assessment, now: number): Promise<SaveAssessmentResult> {
@@ -1278,7 +1278,14 @@ export function createRepository(name: string = DB_NAME, options: RepositoryOpti
       ) {
         return { status: 'stale', reason: 'edited' };
       }
-      if (!rubric || !rubric.reviewed || rubric.version !== assessment.rubricVersion) {
+      // The version alone isn't enough: two devices can each save a version 2, and
+      // sync can swap one for the other while an answer is being graded.
+      if (
+        !rubric ||
+        !rubric.reviewed ||
+        rubric.version !== assessment.rubricVersion ||
+        !sameRubricContent(rubric, assessment.rubric)
+      ) {
         return { status: 'stale', reason: 'rubric-changed' };
       }
       await tx.objectStore('assessments').add(assessment);

@@ -33,6 +33,7 @@ import {
 } from '../src/ai/protocol';
 
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-5-5';
+const ANTHROPIC_API_URL = 'https://api.anthropic.com';
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_DAILY_LIMIT = 300;
 const MAX_OUTPUT_TOKENS = 8000;
@@ -105,17 +106,39 @@ export function destinationOf(config: AiConfig): string {
     : host;
 }
 
-/** One request to a model: instructions, the material, and the JSON shape wanted back. Returns the model's text. */
+/**
+ * Identifies everything that decides where a request goes and what the app
+ * tells the learner about it: provider, model, and address. Not the key, so
+ * rotating a key doesn't make open pages ask again.
+ */
+export function aiConfigId(config: AiConfig): string {
+  return createHash('sha256')
+    .update(JSON.stringify([config.provider, config.model, config.baseUrl, destinationOf(config)]))
+    .digest('hex')
+    .slice(0, 32);
+}
+
+/**
+ * One request to a model: instructions, the material, and the JSON shape
+ * wanted back. Returns the model's text. The caller counts the first provider
+ * request against the daily limit; an adapter that sends another (a fallback
+ * or a retry) calls `another` first, which throws once the limit is reached.
+ */
 export type Complete = (request: {
   system: string;
   user: string;
   schemaName: string;
   schema: Record<string, unknown>;
   signal: AbortSignal;
+  another: () => void;
 }) => Promise<string>;
 
 export function anthropicComplete(config: AiConfig): Complete {
-  const client = new Anthropic({ apiKey: config.apiKey ?? undefined, maxRetries: 1 });
+  // The address is fixed, so ANTHROPIC_BASE_URL or an SDK profile can't send
+  // answers anywhere but the destination the app names. No automatic retries:
+  // each provider request counts against the daily limit, and a failed one is
+  // retried by the learner choosing to try again.
+  const client = new Anthropic({ apiKey: config.apiKey ?? undefined, baseURL: ANTHROPIC_API_URL, maxRetries: 0 });
   return async ({ system, user, schema, signal }) => {
     let message: Anthropic.Message;
     try {
@@ -162,7 +185,7 @@ type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 export function openAiCompatibleComplete(config: AiConfig, doFetch: FetchLike = (input, init) => fetch(input, init)): Complete {
   const url = `${config.baseUrl}/chat/completions`;
   const host = new URL(config.baseUrl!).host;
-  return async ({ system, user, schemaName, schema, signal }) => {
+  return async ({ system, user, schemaName, schema, signal, another }) => {
     const call = async (responseFormat: unknown) => {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
@@ -188,7 +211,10 @@ export function openAiCompatibleComplete(config: AiConfig, doFetch: FetchLike = 
     };
     let response = await call({ type: 'json_schema', json_schema: { name: schemaName, strict: true, schema } });
     // Some servers and models only support plain JSON mode; the reply is validated either way.
-    if (response.status === 400 || response.status === 422) response = await call({ type: 'json_object' });
+    if (response.status === 400 || response.status === 422) {
+      another();
+      response = await call({ type: 'json_object' });
+    }
     if (response.status === 401 || response.status === 403) {
       throw new AiError('ai-unavailable', `The model provider at ${host} rejected the server's key.`);
     }
@@ -251,6 +277,7 @@ export function disabledInfo(): AiInfo {
     model: null,
     promptVersion: GRADING_PROMPT_VERSION,
     timeoutMs: DEFAULT_TIMEOUT_MS,
+    configId: null,
   };
 }
 
@@ -259,6 +286,17 @@ export function createAiService(config: AiConfig, options: AiServiceOptions = {}
   const log = options.log ?? (() => undefined);
   const complete =
     options.complete ?? (config.provider === 'anthropic' ? anthropicComplete(config) : openAiCompatibleComplete(config));
+  const configId = aiConfigId(config);
+
+  /** Refuse a request made for another provider, model, or address, before anything is sent. */
+  function checkConfig(requested: string) {
+    if (requested !== configId) {
+      throw new AiError(
+        'ai-config-changed',
+        'Your sync server’s AI setup changed since Recall last checked it, so nothing was sent. Check the model and destination shown now, then try again.',
+      );
+    }
+  }
 
   // Results by request content, so a repeated click or a retry after a dropped
   // connection gets the same answer without a second provider charge.
@@ -282,13 +320,13 @@ export function createAiService(config: AiConfig, options: AiServiceOptions = {}
     usedToday += 1;
   }
 
-  async function ask(kind: string, request: Omit<Parameters<Complete>[0], 'signal'>): Promise<unknown> {
+  async function ask(kind: string, request: Omit<Parameters<Complete>[0], 'signal' | 'another'>): Promise<unknown> {
     spend();
     const started = now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), config.timeoutMs);
     try {
-      const text = await complete({ ...request, signal: controller.signal });
+      const text = await complete({ ...request, signal: controller.signal, another: spend });
       log(`ai ${kind} ok ${now() - started}ms ${config.model}`);
       return parseJsonObject(text);
     } catch (err) {
@@ -341,9 +379,15 @@ export function createAiService(config: AiConfig, options: AiServiceOptions = {}
       model: config.model,
       promptVersion: GRADING_PROMPT_VERSION,
       timeoutMs: config.timeoutMs,
+      configId,
     }),
 
     grade(request) {
+      try {
+        checkConfig(request.configId);
+      } catch (err) {
+        return Promise.reject(err);
+      }
       const key = createHash('sha256')
         .update(JSON.stringify([GRADING_PROMPT_VERSION, config.provider, config.model, request]))
         .digest('hex');
@@ -363,6 +407,7 @@ export function createAiService(config: AiConfig, options: AiServiceOptions = {}
     },
 
     async draftRubric(request) {
+      checkConfig(request.configId);
       const raw = await ask('rubric', {
         system: RUBRIC_SYSTEM_PROMPT,
         user: rubricUserMessage(request),

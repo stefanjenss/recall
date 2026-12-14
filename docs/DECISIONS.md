@@ -312,6 +312,12 @@ model. Setup is in [AI.md](AI.md).
 - **A proxy on the sync server.** A static site can't hold a provider key, and the owner already runs this server on a
   private tailnet. It gains three routes under `/api/ai/v1/`, guarded by the sync key. The provider key is read from
   the server's environment and goes nowhere else. The server stores nothing about a request.
+- **What the learner was shown is what is used.** The info route names the server's setup with `configId`, a hash of
+  provider, model, and address (not the key, so rotating it changes nothing). Grade and draft requests carry back the
+  one the page displayed, and the server refuses a mismatch with `ai-config-changed` before contacting any provider;
+  the app then checks again and shows the new destination before the learner can retry. Otherwise an open tab could
+  send answers to a hosted provider after the server was switched from a local model, under the old disclosure. For the
+  same reason the Anthropic adapter's address is fixed, so `ANTHROPIC_BASE_URL` or an SDK profile can't redirect it.
 - **Two adapters cover three routes.** `anthropic` uses the official SDK, bundled into the single server file, with a
   JSON-schema output format. `openai-compatible` speaks Chat Completions, which Ollama and the hosted open-model
   providers share, so a local model and a hosted one differ only in address and key. It asks for a strict schema and
@@ -319,7 +325,9 @@ model. Setup is in [AI.md](AI.md).
 - **The model reports; the app decides.** The reply holds a result per rubric criterion with evidence, wrong claims,
   whether one materially contradicts the reference, and which listed misconceptions the answer asserts. It has no
   score, label, or rating. `src/domain/grading.ts` validates every ID, enum, and length, rejects the whole reply on any
-  failure, and computes coverage, label, and suggestion with the PRD's thresholds. The server validates before
+  failure, and computes coverage, label, and suggestion with the PRD's thresholds. A misconception the reply names must
+  be one the rubric lists (matched ignoring case, spacing, and end punctuation) and is stored in the rubric's words; an
+  invented one would force Incorrect, so it rejects the reply. The server validates before
   answering and the browser validates again before displaying. Easy is never suggested.
 - **`contradictsReference` is an addition to the PRD's suggested contract.** The PRD makes "a material factual
   contradiction" Incorrect, but a list of incorrect claims doesn't say which are material. One boolean does, and keeps
@@ -332,10 +340,13 @@ model. Setup is in [AI.md](AI.md).
 - **Explicit, once.** Nothing is sent on reveal; the learner chooses Get AI feedback, under a line naming what is sent
   and to which model. An assessment's ID is the attempt ID, inserted with `add`, so an attempt is graded at most once
   on a device. The server also caches by request content and shares in-flight requests, so a double click or a retry
-  after a dropped connection doesn't pay twice. Failures aren't cached. A daily request cap bounds a runaway.
+  after a dropped connection doesn't pay twice. Failures aren't cached. A daily cap bounds a runaway; it counts every
+  provider request, the JSON-mode fallback included, and the Anthropic SDK's automatic retry is off, so a retry is the
+  learner's choice and is counted.
 - **Bound to what was graded.** A result is discarded unless it names the same attempt, card version, and rubric
-  version, and it is stored only if the attempt is still current and revealed and those versions still match. The
-  assessment keeps a copy of the rubric it used.
+  version, and it is stored only if the attempt is still current and revealed, the card version still matches, and the
+  stored rubric is the one graded: same version and same content, since two devices can each save a version 2 and sync
+  can swap one for the other mid-request. The assessment keeps a copy of the rubric it used.
 - **The rating stays the learner's.** Storing an assessment touches no schedule. The suggested rating is marked on its
   button in words; any button commits as before. The commit copies the chosen rating onto the assessment as
   `finalRating`, with an optional reason when it differs, in the same transaction as the review.
@@ -346,7 +357,9 @@ model. Setup is in [AI.md](AI.md).
   last-writer-wins sync per card. Saving is what marks a rubric reviewed; a model's draft is only form state until then.
 - **No schema, backup, or protocol version change.** The `rubrics` and `assessments` stores, their indexes, their
   places in the backup format, and their sync stores were reserved from the start and were always empty, so there was
-  nothing to migrate. They gained strict validation. An older server accepts the new records (it only checked for an
+  nothing to migrate. They gained strict validation. A stored rubric must already be in the form the editor saves
+  (every list present, text trimmed, an ID on every criterion), because the app reads it as is; a backup or sync change
+  with anything else is refused rather than repaired. An older server accepts the new records (it only checked for an
   ID), and an older app ignores them.
 - **The on/off switch is per device and not synced.** `Preferences.aiMode` is validated as `"disabled"` by every
   existing server and backup reader, so widening it would have meant a sync protocol bump and a backup format bump for

@@ -25,6 +25,7 @@ describe.skipIf(!config)('real provider', () => {
     '$name',
     async (fixture) => {
       const result = await service!.grade({
+        configId: service!.info().configId!,
         attemptId: `fixture-${fixture.name}`,
         cardId: 'fixture-card',
         cardVersion: 1,
@@ -48,7 +49,11 @@ describe.skipIf(!config)('real provider', () => {
   );
 
   it('drafts a usable rubric', async () => {
-    const draft = await service!.draftRubric({ question: FIXTURES[0]!.question, referenceAnswer: FIXTURES[0]!.referenceAnswer });
+    const draft = await service!.draftRubric({
+      configId: service!.info().configId!,
+      question: FIXTURES[0]!.question,
+      referenceAnswer: FIXTURES[0]!.referenceAnswer,
+    });
     console.log(`\n[${draft.model}] rubric draft\n${JSON.stringify(draft.rubric, null, 2)}`);
     expect(draft.rubric.criteria.length).toBeGreaterThan(0);
   }, 180_000);

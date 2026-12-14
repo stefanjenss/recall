@@ -52,6 +52,7 @@ const AI_STATUS: Record<AiErrorCode, number> = {
   'ai-malformed': 502,
   'ai-refused': 422,
   'ai-limit': 429,
+  'ai-config-changed': 409,
 };
 
 const CONTENT_TYPES: Record<string, string> = {

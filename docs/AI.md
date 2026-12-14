@@ -84,7 +84,8 @@ RECALL_AI_MODEL=<model name as that provider spells it>
 ```
 
 The server asks for a strict JSON-schema reply and falls back to plain JSON mode if the provider refuses the schema.
-Either way the reply goes through the same checks.
+Either way the reply goes through the same checks. The fallback is a second request and counts against the daily
+limit.
 
 Then rebuild or restart the server (`docker compose up -d --build`), and on each device choose Settings → AI feedback →
 **Through my sync server**. It should say **Ready** and name the model.
@@ -106,6 +107,9 @@ give. Record the outcome in [ACCEPTANCE.md](ACCEPTANCE.md) (AC19, AC20).
 
 - The provider key exists only in the server's environment. It isn't in the app, in browser storage, in backups, in
   the repository, or in the server's log.
+- Each request names the provider, model, and address the app showed you. If the server's setup has changed since (a
+  restart with a different provider, say), it refuses the request without sending anything, and the app shows the new
+  destination before you can try again.
 - The AI routes need the sync key, like the sync routes. The server doesn't store or log card text or answers; its log
   records only that a request happened, how long it took, and whether it failed.
 - With a hosted provider, the question, reference answer, rubric, and typed answer of each card you ask about go to

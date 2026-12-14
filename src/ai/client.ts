@@ -31,7 +31,15 @@ const INFO_TIMEOUT_MS = 15_000;
 const SLACK_MS = 10_000;
 const DEFAULT_WAIT_MS = 70_000;
 
-const AI_CODES: readonly string[] = ['ai-disabled', 'ai-timeout', 'ai-unavailable', 'ai-malformed', 'ai-refused', 'ai-limit'];
+const AI_CODES: readonly string[] = [
+  'ai-disabled',
+  'ai-timeout',
+  'ai-unavailable',
+  'ai-malformed',
+  'ai-refused',
+  'ai-limit',
+  'ai-config-changed',
+];
 
 export interface AiClient {
   info(): Promise<AiInfo>;
@@ -98,7 +106,8 @@ export function createAiClient(opts: { url: string; key: string; fetch?: FetchLi
   return {
     async info() {
       const info = await call<AiInfo>('info', 'GET', undefined, INFO_TIMEOUT_MS);
-      if (info.app !== 'recall-ai' || typeof info.enabled !== 'boolean') {
+      // An enabled server names its setup, which every request then carries back.
+      if (info.app !== 'recall-ai' || typeof info.enabled !== 'boolean' || (info.enabled && typeof info.configId !== 'string')) {
         throw new AiClientError(
           'not-supported',
           "Your sync server doesn't offer AI feedback yet. Update it to this version of Recall.",

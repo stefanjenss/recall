@@ -124,11 +124,33 @@ export function validateRubricContent(input: unknown): { value: RubricContent | 
   return errors.length > 0 ? { value: null, errors } : { value: { criteria, criticalMisconceptions }, errors };
 }
 
+/** The rubric fields that grading depends on, in a fixed order, whatever else a record carries. */
+function rubricFields(r: RubricContent): unknown {
+  return {
+    c: r.criteria.map((c) => [c.id, c.description, c.weight, c.requiredConcepts, c.acceptableAlternatives]),
+    m: r.criticalMisconceptions,
+  };
+}
+
+/** Whether two rubrics grade the same way: same criteria, in order, and the same misconceptions. */
 export function sameRubricContent(a: RubricContent, b: RubricContent): boolean {
-  return (
-    JSON.stringify({ c: a.criteria, m: a.criticalMisconceptions }) ===
-    JSON.stringify({ c: b.criteria, m: b.criticalMisconceptions })
-  );
+  return JSON.stringify(rubricFields(a)) === JSON.stringify(rubricFields(b));
+}
+
+/**
+ * Problems with a rubric as stored (in a backup, a sync change, or an
+ * assessment's copy). Stored rubrics must already be in the form Recall saves:
+ * every list present, text trimmed, and every criterion with an ID. Recall
+ * never writes anything else, and the app reads stored rubrics as they are.
+ */
+export function storedRubricProblems(input: unknown): string[] {
+  const { value, errors } = validateRubricContent(input);
+  if (!value) return errors;
+  return sameRubricContent(value, input as RubricContent)
+    ? []
+    : [
+        'The rubric is incomplete: each criterion needs an ID and every list must be present, with no blank or untrimmed entries.',
+      ];
 }
 
 // ---------------------------------------------------------------------------
@@ -158,10 +180,20 @@ function textList(o: Obj, key: string): string[] | string {
   return items;
 }
 
+/** Loose form of a misconception, so a model's copy matches despite case, spacing, quotes, or a final period. */
+function misconceptionKey(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s"'“”‘’]+|[\s"'“”‘’.!;:]+$/g, '');
+}
+
 /**
  * Check an evaluator's output against the rubric it was given: every enum,
- * length, and ID. An assessed result must cover each criterion exactly once.
- * Anything else is rejected whole rather than repaired.
+ * length, and ID. An assessed result must cover each criterion exactly once,
+ * and may name only misconceptions the rubric lists (stored in the rubric's
+ * own words). Anything else is rejected whole rather than repaired.
  */
 export function validateEvaluation(raw: unknown, rubric: RubricContent): EvaluationCheck {
   const bad = (reason: string): EvaluationCheck => ({ ok: false, reason });
@@ -224,6 +256,14 @@ export function validateEvaluation(raw: unknown, rubric: RubricContent): Evaluat
 
   if (seen.size !== known.size) return bad('The result does not cover every rubric criterion.');
   if (explanation === '') return bad('An assessed result needs an explanation.');
+  // A misconception forces an Incorrect verdict, so only the rubric's own count.
+  const listed = new Map(rubric.criticalMisconceptions.map((m) => [misconceptionKey(m), m]));
+  const misconceptions: string[] = [];
+  for (const claimed of lists.criticalMisconceptions!) {
+    const match = listed.get(misconceptionKey(claimed));
+    if (match === undefined) return bad("The result names a critical misconception that isn't in the rubric.");
+    if (!misconceptions.includes(match)) misconceptions.push(match);
+  }
   // Keep the rubric's order, whatever order the evaluator used.
   const byId = new Map(criteria.map((c) => [c.id, c]));
   return {
@@ -233,7 +273,7 @@ export function validateEvaluation(raw: unknown, rubric: RubricContent): Evaluat
       criteria: rubric.criteria.map((c) => byId.get(c.id)!),
       incorrectClaims: lists.incorrectClaims!,
       contradictsReference: raw.contradictsReference,
-      criticalMisconceptions: lists.criticalMisconceptions!,
+      criticalMisconceptions: misconceptions,
       correctAspects: lists.correctAspects!,
       missingAspects: lists.missingAspects!,
       explanation,

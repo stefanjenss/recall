@@ -106,10 +106,11 @@ export function AiFeedback({
     } catch (err) {
       if (current.current !== attemptId) return;
       setError(err instanceof AiClientError || err instanceof Error ? err.message : String(err));
+      if (err instanceof AiClientError && err.kind === 'ai-config-changed') ai.reconfirm();
     } finally {
       if (current.current === attemptId) setBusy(false);
     }
-  }, [ai.evaluator, rubric, busy, attempt, card, repo, sessionId, onAssessment, ws]);
+  }, [ai, rubric, busy, attempt, card, repo, sessionId, onAssessment, ws]);
 
   if (ai.mode === 'off' || !loaded) return null;
 

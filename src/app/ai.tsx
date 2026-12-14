@@ -30,6 +30,11 @@ export interface AiContextValue {
   client: AiClient | null;
   /** Ask the server again. */
   recheck: () => void;
+  /**
+   * The server refused a request because its setup changed: forget what it
+   * said before, so nothing more is offered until the new setup is shown.
+   */
+  reconfirm: () => void;
 }
 
 const AiContext = createContext<AiContextValue | null>(null);
@@ -86,6 +91,11 @@ export function AiProvider({ children }: { children: ReactNode }) {
   }, [mode, connectedTo, repo, nonce]);
 
   const recheck = useCallback(() => setNonce((n) => n + 1), []);
+  const reconfirm = useCallback(() => {
+    setClient(null);
+    setAvailability({ state: 'checking' });
+    setNonce((n) => n + 1);
+  }, []);
 
   const value = useMemo<AiContextValue>(
     () => ({
@@ -95,8 +105,9 @@ export function AiProvider({ children }: { children: ReactNode }) {
       client,
       evaluator: client && availability.state === 'ready' ? createServerEvaluator(client, availability.info) : null,
       recheck,
+      reconfirm,
     }),
-    [mode, ws.setAiMode, availability, client, recheck],
+    [mode, ws.setAiMode, availability, client, recheck, reconfirm],
   );
 
   return <AiContext.Provider value={value}>{children}</AiContext.Provider>;

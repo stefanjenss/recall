@@ -116,6 +116,22 @@ describe('evaluation validation', () => {
     expect(validateEvaluation(input, rubric).ok).toBe(false);
   });
 
+  it('accepts only misconceptions the rubric lists, stored in the rubric’s own words', () => {
+    const copied = validateEvaluation(
+      raw(['met', 'met'], { criticalMisconceptions: ['  drops unmatched LEFT rows.', 'Drops unmatched left rows'] }),
+      rubric,
+    );
+    expect(copied.ok && copied.value.criticalMisconceptions).toEqual(['Drops unmatched left rows']);
+    // An invented one would force Incorrect on an answer that meets every criterion.
+    expect(validateEvaluation(raw(['met', 'met'], { criticalMisconceptions: ['Confuses joins with unions'] }), rubric).ok).toBe(
+      false,
+    );
+    const none = { ...rubric, criticalMisconceptions: [] };
+    expect(validateEvaluation(raw(['met', 'met'], { criticalMisconceptions: ['Drops unmatched left rows'] }), none).ok).toBe(
+      false,
+    );
+  });
+
   it('an unable-to-assess result needs a reason and carries no findings', () => {
     expect(validateEvaluation(raw(['met', 'met'], { status: 'unable_to_assess' }), rubric).ok).toBe(false);
     const checked = validateEvaluation(
@@ -204,6 +220,38 @@ describe('assessment records', () => {
     expect(validateRecord('assessments', { ...a, criteria: a.criteria.slice(1) })).not.toEqual([]);
     expect(validateRecord('assessments', { ...a, id: 'other' })).not.toEqual([]);
     expect(validateRecord('rubrics', { ...stored, criteria: [] })).not.toEqual([]);
+    expect(validateRecord('assessments', { ...a, criticalMisconceptions: ['Invented'] })).not.toEqual([]);
+  });
+
+  it('storage validation refuses a rubric that isn’t in the form Recall saves', () => {
+    const [first, second] = stored.criteria as [Rubric['criteria'][0], Rubric['criteria'][0]];
+    const { requiredConcepts: _omitted, ...noConcepts } = first;
+    const { id: _id, ...noId } = first;
+    for (const criteria of [
+      [noConcepts, second],
+      [noId, second],
+      [{ ...first, description: ` ${first.description}` }, second],
+      [{ ...first, acceptableAlternatives: [''] }, second],
+    ]) {
+      expect(validateRecord('rubrics', { ...stored, criteria })).not.toEqual([]);
+      const a = build(evaluate(['met', 'met']));
+      expect(validateRecord('assessments', { ...a, rubric: { ...a.rubric, criteria } })).not.toEqual([]);
+    }
+    const { criticalMisconceptions: _m, ...noMisconceptions } = stored;
+    expect(validateRecord('rubrics', noMisconceptions)).not.toEqual([]);
+    // Key order and extra fields don't matter.
+    const reordered = {
+      ...stored,
+      criteria: stored.criteria.map((c) => ({
+        note: 'x',
+        acceptableAlternatives: c.acceptableAlternatives,
+        requiredConcepts: c.requiredConcepts,
+        weight: c.weight,
+        description: c.description,
+        id: c.id,
+      })),
+    };
+    expect(validateRecord('rubrics', reordered)).toEqual([]);
   });
 
   it('summarizes for Progress: unable is excluded, agreement counts only committed ratings', () => {

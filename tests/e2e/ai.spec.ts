@@ -90,9 +90,10 @@ async function startProvider(port: number): Promise<Provider> {
   return { url: `http://127.0.0.1:${port}/v1`, requests, stop: () => new Promise((resolve) => server.close(() => resolve())) };
 }
 
-async function startRecall(port: number, env: Record<string, string>) {
+/** Start the sync server. Pass an earlier run's `dataDir` to restart it with the same data and server ID. */
+async function startRecall(port: number, env: Record<string, string>, reuseDataDir?: string) {
   if (!existsSync(SERVER)) execSync('npm run build:server', { stdio: 'inherit' });
-  const dataDir = await mkdtemp(join(tmpdir(), 'recall-e2e-ai-'));
+  const dataDir = reuseDataDir ?? (await mkdtemp(join(tmpdir(), 'recall-e2e-ai-')));
   const child: ChildProcess = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', SERVER], {
     env: {
       ...process.env,
@@ -115,10 +116,12 @@ async function startRecall(port: number, env: Record<string, string>) {
   }
   return {
     url,
-    stop: async () => {
+    dataDir,
+    /** Stop the server; with `keepData`, its data stays for a restart. */
+    stop: async (keepData = false) => {
       child.kill('SIGTERM');
       await new Promise((r) => child.once('exit', r));
-      await rm(dataDir, { recursive: true, force: true });
+      if (!keepData) await rm(dataDir, { recursive: true, force: true });
     },
   };
 }
@@ -298,6 +301,54 @@ test('AI feedback grades a typed answer, survives a bad reply, and never rates f
   );
   await expectNoAxeViolations(page, 'progress: AI feedback');
   await noHorizontalScroll(page);
+  await context.close();
+});
+
+test('a server whose AI setup changed sends nothing until the page shows the new setup', async ({ browser }, testInfo) => {
+  const offset = testInfo.workerIndex * 2 + (testInfo.project.name === 'phone' ? 40 : 0);
+  provider = await startProvider(4501 + offset);
+  const port = 4400 + offset;
+  const env = { RECALL_AI_PROVIDER: 'openai-compatible', RECALL_AI_BASE_URL: provider.url, RECALL_AI_MODEL: MODEL };
+  recall = await startRecall(port, env);
+  const context = await browser.newContext({ baseURL: recall.url, viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  await addCard(page);
+  await connect(page);
+  await page.goto('./#/settings');
+  await page.getByRole('radio', { name: /Through my sync server/ }).check();
+  await expect(page.locator('#ai').getByText('Ready.', { exact: true })).toBeVisible();
+  await page.goto('./#/collection');
+  await page
+    .getByRole('link', { name: /LEFT JOIN/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Add a criterion' }).click();
+  await page.getByLabel('A complete answer…').fill('Says that every left row is kept');
+  await page.getByRole('button', { name: 'Save rubric' }).click();
+  await expect(page.getByText(/Rubric saved/)).toBeVisible();
+
+  await page.goto('./');
+  await page.getByRole('button', { name: /Start review/ }).click();
+  await page.getByLabel('Your answer').fill('It keeps every left row.');
+  await page.getByRole('button', { name: /Reveal answer/ }).click();
+  await expect(page.locator('#ai-feedback-sends')).toContainText(MODEL);
+
+  // The server restarts with another model at the same address, with the same data. The open page still names the old one.
+  const { dataDir } = recall;
+  await recall.stop(true);
+  recall = await startRecall(port, { ...env, RECALL_AI_MODEL: 'another-model' }, dataDir);
+  const sent = provider.requests.length;
+  await page.getByRole('button', { name: 'Get AI feedback' }).click();
+  await expect(page.getByText(/AI setup changed/)).toBeVisible();
+  expect(provider.requests.length).toBe(sent);
+  expect(await readStore(page, 'assessments')).toHaveLength(0);
+  await expect(page.locator('#ai-feedback-sends')).toContainText('another-model');
+
+  // Asking again, under the new disclosure, goes through.
+  await page.getByRole('button', { name: 'Try AI feedback again' }).click();
+  await expect(page.locator('.ai-feedback__label')).toBeVisible();
+  expect(provider.requests.length).toBe(sent + 1);
+  expect(await readStore<{ model: string }>(page, 'assessments')).toMatchObject([{ model: 'another-model' }]);
   await context.close();
 });
 

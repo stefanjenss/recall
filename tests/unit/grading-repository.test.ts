@@ -162,6 +162,21 @@ describe('assessments', () => {
       reason: 'rubric-changed',
     });
 
+    // Same version, different content: another device's version 1, swapped in by sync while grading.
+    const displaced = freshRepo();
+    ctx = await revealed(displaced);
+    const current = (await displaced.getRubric(ctx.cardId))!;
+    const graded = {
+      ...current,
+      criteria: current.criteria.map((c) => ({ ...c, description: `${c.description}, first draft` })),
+    };
+    assessment = { ...(await assess(displaced, ctx)), rubric: { criteria: graded.criteria, criticalMisconceptions: [] } };
+    expect(assessment.rubricVersion).toBe(current.version);
+    expect(await displaced.saveAssessment(ctx.sessionId, assessment, T0 + 4 * MIN)).toEqual({
+      status: 'stale',
+      reason: 'rubric-changed',
+    });
+
     const moved = freshRepo();
     ctx = await revealed(moved);
     assessment = await assess(moved, ctx);
@@ -170,7 +185,7 @@ describe('assessments', () => {
       status: 'stale',
       reason: 'session-changed',
     });
-    for (const repo of [edited, rubricChanged, moved]) expect((await repo.loadWorkspace()).assessments).toEqual([]);
+    for (const repo of [edited, rubricChanged, displaced, moved]) expect((await repo.loadWorkspace()).assessments).toEqual([]);
   });
 
   it('refuses an assessment that fails validation, or one for an unrevealed attempt', async () => {

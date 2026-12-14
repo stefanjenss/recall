@@ -36,6 +36,8 @@ export function createServerEvaluator(client: AiClient, info: AiInfo): Evaluator
       const content = { criteria: rubric.criteria, criticalMisconceptions: rubric.criticalMisconceptions };
       const result = await client.grade(
         {
+          // The setup named in `destination` and `model`; the server refuses the request if it has changed since.
+          configId: info.configId ?? '',
           attemptId: attempt.id,
           cardId: card.id,
           cardVersion: attempt.cardVersion,

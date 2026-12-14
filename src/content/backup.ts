@@ -6,7 +6,7 @@
 // quick-check counter, review and session modes, and recall-sm2-v2. Version 1
 // backups are upgraded on restore (see src/domain/upgrade.ts).
 
-import { EVALUATION_LIMITS, OVERRIDE_REASON_LIMIT, validateRubricContent } from '../domain/grading';
+import { EVALUATION_LIMITS, OVERRIDE_REASON_LIMIT, storedRubricProblems } from '../domain/grading';
 import { BACKUP_MAX_BYTES, LIMITS, MAX_DISTRACTORS } from '../domain/limits';
 import { QUICK_CHECK_LIMIT } from '../domain/scheduler';
 import { isValidTimeZone } from '../domain/time';
@@ -311,10 +311,12 @@ function checkReflection(v: V) {
   num(v, 'createdAt');
 }
 
-/** Criteria and misconceptions, with the rules the rubric editor applies. */
+/**
+ * Criteria and misconceptions, with the rules the rubric editor applies. The
+ * record must already be in the form Recall saves, since it is stored as is.
+ */
 function checkRubricContent(v: V) {
-  const { errors } = validateRubricContent(v.o);
-  for (const message of errors) v.e.add(`${v.path}: ${message}`);
+  for (const message of storedRubricProblems(v.o)) v.e.add(`${v.path}: ${message}`);
 }
 
 function checkRubric(v: V) {
@@ -375,6 +377,10 @@ function checkAssessment(v: V) {
   boundedList(v, 'incorrectClaims');
   bool(v, 'contradictsReference');
   boundedList(v, 'criticalMisconceptions');
+  const listed = rubric && Array.isArray(rubric.o.criticalMisconceptions) ? rubric.o.criticalMisconceptions : [];
+  if (Array.isArray(v.o.criticalMisconceptions) && v.o.criticalMisconceptions.some((m) => !listed.includes(m))) {
+    v.e.add(`${v.path}.criticalMisconceptions may only name misconceptions from its rubric.`);
+  }
   boundedList(v, 'correctAspects');
   boundedList(v, 'missingAspects');
   str(v, 'explanation', { max: EVALUATION_LIMITS.explanation });

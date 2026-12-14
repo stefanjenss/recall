@@ -28,9 +28,17 @@ export interface AiInfo {
   promptVersion: string;
   /** How long the server waits for the provider. */
   timeoutMs: number;
+  /**
+   * Names the server's provider, model, and address. Every request carries back
+   * the one the learner was shown, and the server refuses a request that names
+   * another, so nothing is sent anywhere the app hasn't disclosed. null when off.
+   */
+  configId: string | null;
 }
 
 export interface GradeRequest {
+  /** The `configId` of the setup the learner was shown. */
+  configId: string;
   attemptId: string;
   cardId: string;
   cardVersion: number;
@@ -54,6 +62,8 @@ export interface GradeResponse {
 }
 
 export interface RubricDraftRequest {
+  /** The `configId` of the setup the learner was shown. */
+  configId: string;
   question: string;
   referenceAnswer: string;
 }
@@ -78,7 +88,9 @@ export type AiErrorCode =
   /** The provider declined to evaluate this content. */
   | 'ai-refused'
   /** The server's daily request limit was reached. */
-  | 'ai-limit';
+  | 'ai-limit'
+  /** The server's provider, model, or address isn't the one the request was made for. Nothing was sent. */
+  | 'ai-config-changed';
 
 type Check<T> = { ok: true; value: T } | { ok: false; reason: string };
 
@@ -90,8 +102,12 @@ function text(o: Record<string, unknown>, key: string, max: number): string | nu
   return typeof v === 'string' && v.trim() !== '' && length(v) <= max ? v : null;
 }
 
+const NO_CONFIG = 'A request names the AI setup it was shown. Reload Recall to update it.';
+
 export function validateGradeRequest(input: unknown): Check<GradeRequest> {
   if (!isObj(input)) return { ok: false, reason: 'Expected a grading request.' };
+  const configId = text(input, 'configId', 100);
+  if (!configId) return { ok: false, reason: NO_CONFIG };
   const attemptId = text(input, 'attemptId', 100);
   const cardId = text(input, 'cardId', 100);
   if (!attemptId || !cardId) return { ok: false, reason: 'A grading request names its attempt and card.' };
@@ -114,6 +130,7 @@ export function validateGradeRequest(input: unknown): Check<GradeRequest> {
   return {
     ok: true,
     value: {
+      configId,
       attemptId,
       cardId,
       cardVersion: cardVersion as number,
@@ -128,8 +145,10 @@ export function validateGradeRequest(input: unknown): Check<GradeRequest> {
 
 export function validateRubricDraftRequest(input: unknown): Check<RubricDraftRequest> {
   if (!isObj(input)) return { ok: false, reason: 'Expected a rubric request.' };
+  const configId = text(input, 'configId', 100);
+  if (!configId) return { ok: false, reason: NO_CONFIG };
   const question = text(input, 'question', LIMITS.question);
   const referenceAnswer = text(input, 'referenceAnswer', LIMITS.answer);
   if (!question || !referenceAnswer) return { ok: false, reason: 'The question or reference answer is missing or too long.' };
-  return { ok: true, value: { question, referenceAnswer } };
+  return { ok: true, value: { configId, question, referenceAnswer } };
 }
