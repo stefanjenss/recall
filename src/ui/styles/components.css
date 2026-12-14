@@ -751,7 +751,7 @@
   margin-top: 0;
 }
 
-/* Side by side only when the form itself has room, so the Kind menu isn't cut short beside the editor's side panel. */
+/* Side by side only when the form itself has room for both, which beside the editor's side panel it may not. */
 @container card-fields (min-width: 30rem) {
   .card-fields__row {
     grid-template-columns: 1fr 1fr;

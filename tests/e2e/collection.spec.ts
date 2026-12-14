@@ -102,6 +102,16 @@ test('collection search and filters, with a no-results state', async ({ page }) 
   await expect(page.locator('.card-row')).toHaveCount(3);
 });
 
+test('the Kind menu names each kind, and the description below follows the choice', async ({ page }) => {
+  await page.goto('./#/add');
+  const kind = page.getByLabel('Kind', { exact: true });
+  await expect(kind.locator('option')).toHaveText(['Recall', 'Apply', 'Compare', 'Explain']);
+  await expect(kind).toHaveAccessibleDescription('Retrieve a fact, definition, or rule.');
+  await kind.selectOption('compare');
+  await expect(kind).toHaveAccessibleDescription('Distinguish related ideas or approaches.');
+  await expect(page.getByText('Distinguish related ideas or approaches.')).toBeVisible();
+});
+
 test('starter cards loaded twice are not duplicated', async ({ page }) => {
   await freshWithStarterCards(page);
   await page.goto('./#/add');

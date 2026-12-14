@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { charCount, LIMITS, MAX_DISTRACTORS, type CardField, type FieldError } from '../../domain/limits';
-import { CARD_KINDS, KIND_DESCRIPTIONS, KIND_LABELS, type CardContent } from '../../domain/types';
+import { CARD_KINDS, KIND_DESCRIPTIONS, KIND_LABELS, type CardContent, type CardKind } from '../../domain/types';
 import { CharCount, Markdown, OptionText } from './common';
 
 export interface ChoiceFormValues {
@@ -82,11 +82,18 @@ export function CardFields({
     name: CardField,
     label: string,
     control: (props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode,
-    opts: { hint?: string; limit?: number; value?: string } = {},
+    /** `hint` sits above the control; `note` sits below it, so a field beside another keeps its control level. */
+    opts: { hint?: string; note?: string; limit?: number; value?: string } = {},
   ) => {
     const err = errorFor(name);
     const controlId = `${id}-${name}`;
-    const describedBy = [opts.hint ? `${controlId}-hint` : '', err ? `${controlId}-error` : ''].filter(Boolean).join(' ');
+    const describedBy = [
+      opts.hint ? `${controlId}-hint` : '',
+      opts.note ? `${controlId}-note` : '',
+      err ? `${controlId}-error` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     return (
       <div className={`field${err ? ' has-error' : ''}`}>
         <div className="field__label-row">
@@ -107,6 +114,11 @@ export function CardFields({
           ...(err ? { 'aria-invalid': true as const } : {}),
           ...(describedBy ? { 'aria-describedby': describedBy } : {}),
         })}
+        {opts.note ? (
+          <p id={`${controlId}-note`} className="field__hint">
+            {opts.note}
+          </p>
+        ) : null}
         {err ? (
           <p id={`${controlId}-error`} className="field__error">
             {err}
@@ -142,16 +154,22 @@ export function CardFields({
           ),
           { limit: LIMITS.topic, value: values.topic },
         )}
-        {field('kind', 'Kind', (p) => (
-          <select {...p} value={values.kind} onChange={set('kind')}>
-            {!knownKind ? <option value={values.kind}>Unknown: {values.kind}</option> : null}
-            {CARD_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {KIND_LABELS[k]} — {KIND_DESCRIPTIONS[k].toLowerCase()}
-              </option>
-            ))}
-          </select>
-        ))}
+        {field(
+          'kind',
+          'Kind',
+          (p) => (
+            // Names only: with its description too, the chosen kind was cut off wherever Kind sits beside Topic.
+            <select {...p} value={values.kind} onChange={set('kind')}>
+              {!knownKind ? <option value={values.kind}>Unknown: {values.kind}</option> : null}
+              {CARD_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABELS[k]}
+                </option>
+              ))}
+            </select>
+          ),
+          { note: knownKind ? `${KIND_DESCRIPTIONS[values.kind as CardKind]}.` : undefined },
+        )}
       </div>
       {field(
         'question',

@@ -311,17 +311,23 @@ before 2021), and the same turned sideways.
 - **Portrait is the phone layout.** At 744–768 points the app keeps the top pills and the floating tab bar, as the PRD
   asks for tablets. Ratings already sit four across there.
 - **Landscape gets the sidebar, which takes 16rem.** That leaves the screens 700–800 points, yet the Add and Edit card
-  layouts went to two columns on window width (64rem), so the form was squeezed beside its side panel and the Kind menu
-  was cut off. Those layouts now measure the content column with a container query on `main` (52rem), and Topic and
-  Kind measure the form itself (30rem). The side panel moves below the form on an iPad mini in landscape and stays
-  beside it on a desktop window. Other breakpoints already fit, so they stay as media queries.
+  layouts went to two columns on window width (64rem), so the form was squeezed beside its side panel. Those layouts
+  now measure the content column with a container query on `main` (52rem), and Topic and Kind measure the form itself
+  (30rem). The side panel moves below the form on an iPad mini in landscape and stays beside it on a desktop window.
+  Other breakpoints already fit, so they stay as media queries.
+- **The Kind menu shows names only.** Its options read "Recall — retrieve a fact, definition, or rule", which needs
+  about 340–430 points at 18px, and beside Topic the menu gets 180–310 points on every iPad and on a desktop window, so
+  the chosen kind was cut off mid-word. The menu now lists Recall, Apply, Compare, and Explain, and the chosen kind's
+  description sits below it as the menu's accessible description.
 - **Hover is for pointers that hover.** Touch screens keep `:hover` after a tap, so a rating, tab, or nav link could
   look chosen until the next tap elsewhere. Hover effects sit inside `@media (hover: hover)`; an iPad with a trackpad
   still gets them.
 - **Safe areas.** The sidebar and the main column pad by `env(safe-area-inset-*)` where it's larger than their usual
   padding, which matters only for a Home Screen app whose status bar or home indicator overlaps the page.
 - **Testing.** A third Playwright project, **tablet**, runs every spec at 744×1133 with touch, and `tablet.spec.ts` turns
-  it to landscape at both sizes. This is Chromium emulation, not Safari on an iPad.
+  it to landscape at both sizes and checks the Kind labels fit from 375 to 1440 points wide. That is Chromium
+  emulation. By hand, Safari on the iPad mini simulator (iOS 27.2, 756×1158 points) showed the same layouts in both
+  orientations, applied the container queries, left fixed bars alone, and reported `(hover: hover)` as false.
 
 ## Not done, on purpose
 

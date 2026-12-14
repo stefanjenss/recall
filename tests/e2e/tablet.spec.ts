@@ -25,6 +25,24 @@ test.beforeEach(async ({}, testInfo) => {
 
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 
+/** Every Kind label fits inside the closed menu, so the chosen kind is never cut short. */
+async function expectKindLabelsFit(page: Page) {
+  const overflow = await page.getByLabel('Kind', { exact: true }).evaluate(async (select: HTMLSelectElement) => {
+    await document.fonts.ready;
+    const style = getComputedStyle(select);
+    const probe = document.createElement('span');
+    probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${style.font};letter-spacing:${style.letterSpacing}`;
+    document.body.append(probe);
+    const widths = Array.from(select.options, (option) => {
+      probe.textContent = option.text;
+      return probe.getBoundingClientRect().width;
+    });
+    probe.remove();
+    return Math.max(...widths) - (select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+  });
+  expect(overflow, 'the widest Kind label fits in the menu').toBeLessThanOrEqual(0);
+}
+
 async function expectStacked(page: Page, first: Locator, second: Locator) {
   const [a, b, column] = await Promise.all([box(first), box(second), box(page.locator('main'))]);
   expect(b.y, 'the side panel sits below the form').toBeGreaterThanOrEqual(a.y + a.height);
@@ -74,7 +92,7 @@ for (const viewport of LANDSCAPE) {
       box(page.getByLabel('Kind', { exact: true })),
     ]);
     expect(Math.round(kind.y)).toBe(Math.round(topic.y));
-    expect(kind.width).toBeGreaterThan(280);
+    await expectKindLabelsFit(page);
 
     await page.goto('./#/collection');
     await page.locator('.card-row').first().click();
@@ -82,6 +100,15 @@ for (const viewport of LANDSCAPE) {
     await expectStacked(page, page.locator('.editor__form'), page.locator('.editor__side'));
   });
 }
+
+// Slide Over, a Split View half, iPad mini, iPad, iPad Air and iPad Pro both ways up, and a desktop window.
+test('the Kind menu shows its whole label at every iPad width', async ({ page }) => {
+  await page.goto('./#/add');
+  for (const width of [375, 558, 744, 768, 820, 834, 1024, 1032, 1133, 1180, 1210, 1366, 1376, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectKindLabelsFit(page);
+  }
+});
 
 test('a desktop-width window keeps the writing tips beside the form', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
