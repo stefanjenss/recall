@@ -1350,6 +1350,6 @@ button.choice:disabled {
 .choice__hint {
   display: block;
   margin-top: 0.15rem;
-  font-size: var(--text-meta);
+  font-size: var(--text-hint);
   color: var(--ink-2);
 }

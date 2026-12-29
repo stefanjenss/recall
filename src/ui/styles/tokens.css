@@ -6,7 +6,7 @@
   --paper: #ffffff;
   --paper-shade: #e9ede7;
   --ink: #0e211b;
-  --ink-2: #51605a;
+  --ink-2: #3f4d47; /* secondary and helper text; >= 7:1 on every light surface, the wash included */
   --rule: #dfe4dd;
   --rule-strong: #7b8a83; /* form-control borders: >= 3:1 against paper */
   --green: #08703f; /* the accent: primary actions, links, selected states; >= 4.5:1 on the wash too */
@@ -51,6 +51,7 @@
 
   /* Study type scale (rem, so it follows the reading-size preference and browser zoom). */
   --text-meta: 0.875rem; /* 14px minimum for secondary metadata */
+  --text-hint: 0.9375rem; /* 15px helper text under labels and options */
   --text-ui: 1rem;
   --text-body: 1.125rem; /* 18px study body and inputs */
   --text-answer: 1.25rem; /* 20px answers and feedback */
