@@ -118,6 +118,11 @@ backups shows whether offline use is ready.
 Android or desktop Chrome, use Install app from the browser menu. A Home Screen install also stops Safari from clearing
 Recall's data after weeks without a visit.
 
+**Getting a new icon on iPhone:** an icon that's already on the Home Screen may not change when Recall's does; you may
+have to add it again. The Home Screen app keeps its own data, separate from Safari's, so before removing the old icon,
+connect sync and let it finish, or download a full backup and check that the file is there. Then add Recall again and
+reconnect sync or restore the backup.
+
 **Each web address keeps its own data.** The GitHub Pages URL, `localhost` during development, and any future address
 (such as a home server) are separate collections. To move, download a full backup at the old address and restore it
 at the new one. Also note that every GitHub Pages site under `stefanjenss.github.io` shares one browser origin, so only

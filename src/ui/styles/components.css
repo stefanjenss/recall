@@ -209,7 +209,7 @@
 }
 
 .field__hint {
-  font-size: var(--text-meta);
+  font-size: var(--text-hint);
   color: var(--ink-2);
 }
 
@@ -417,7 +417,7 @@
 
 .segmented__hint {
   white-space: normal;
-  font-size: var(--text-meta);
+  font-size: var(--text-hint);
   font-weight: 400;
   color: var(--ink-2);
 }

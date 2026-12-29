@@ -287,10 +287,10 @@ so the wash and hero rows were calculated by hand against the darkest or lightes
 | ------------------------------------------- | --------- |
 | Ink on background                           | 15.3      |
 | Ink on the wash (top, `#c9f0d9`)            | 13.5      |
-| Secondary text on background                | 6.0       |
-| Secondary text on white                     | 6.6       |
-| Secondary text on the wash (top)            | 5.4       |
-| Secondary text on mint-soft / warn-soft     | 5.9       |
+| Secondary text on background                | 8.1       |
+| Secondary text on white                     | 8.9       |
+| Secondary text on the wash (top)            | 7.2       |
+| Secondary text on mint-soft / warn-soft     | 7.9       |
 | Accent green on white                       | 6.2       |
 | Accent green on background                  | 5.6       |
 | Accent green on the wash (top)              | 5.0       |
@@ -410,6 +410,9 @@ before 2021), and the same turned sideways.
   it to landscape at both sizes and checks the Kind labels fit from 375 to 1440 points wide. That is Chromium
   emulation. By hand, Safari on the iPad mini simulator (iOS 27.2, 756×1158 points) showed the same layouts in both
   orientations, applied the container queries, left fixed bars alone, and reported `(hover: hover)` as false.
+- **Helper text is larger and darker.** The owner found it a little small and faint. Hints under labels and options went
+  from 14px to 15px (`--text-hint`), and secondary text (`--ink-2`) from `#51605a` to `#3f4d47`, which takes it from
+  at least 5.4:1 to at least 7:1 on every light surface. Dates, counts, and other metadata stay at 14px.
 
 ## Not done, on purpose
 
