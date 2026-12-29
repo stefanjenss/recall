@@ -162,28 +162,26 @@ test('the service worker shows every push, even one it can’t read', async ({ p
     });
     void cdp.send('ServiceWorker.enable');
   });
-  // Record what the worker shows. Asking getNotifications() instead is unreliable: Chromium drops a
-  // notification from that list for good if it's asked before the notification has finished appearing.
-  type Shown = { title: string; body?: string };
-  type Recording = { registration: ServiceWorkerRegistration; shown: Shown[] };
+  // Record what the worker asks the browser to show. The headless browser Playwright pins has no
+  // notifications or badges behind these calls: the first never finishes, and the second crashes the tab.
+  type Asked = { title: string; body?: string } | { badge: number };
+  type Recording = { registration: ServiceWorkerRegistration; navigator: Navigator; asked: Asked[] };
   const worker = context.serviceWorkers()[0]!;
   await worker.evaluate(() => {
     const scope = self as unknown as Recording;
-    scope.shown = [];
-    const show = scope.registration.showNotification.bind(scope.registration);
-    scope.registration.showNotification = async (title, options) => {
-      await show(title, options);
-      scope.shown.push({ title, body: options?.body });
-    };
+    scope.asked = [];
+    scope.registration.showNotification = async (title, options) => void scope.asked.push({ title, body: options?.body });
+    scope.navigator.setAppBadge = async (badge) => void scope.asked.push({ badge: badge ?? 0 });
   });
-  const shown = () => worker.evaluate(() => (self as unknown as Recording).shown.splice(0));
+  const asked = () => worker.evaluate(() => (self as unknown as Recording).asked);
   const deliver = (data: string) =>
     cdp.send('ServiceWorker.deliverPushMessage', { origin: new URL(baseURL!).origin, registrationId, data });
 
   await deliver(
     JSON.stringify({ web_push: 8030, notification: { title: 'Time to review', body: '3 cards are due now.' }, app_badge: 3 }),
   );
-  await expect.poll(shown).toEqual([{ title: 'Time to review', body: '3 cards are due now.' }]);
+  const readable = [{ title: 'Time to review', body: '3 cards are due now.' }, { badge: 3 }];
+  await expect.poll(asked).toEqual(readable);
   await deliver('not json');
-  await expect.poll(shown).toEqual([{ title: 'Time to review', body: 'Open Recall to see what’s due.' }]);
+  await expect.poll(asked).toEqual([...readable, { title: 'Time to review', body: 'Open Recall to see what’s due.' }]);
 });
