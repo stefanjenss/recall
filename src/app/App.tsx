@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { summarizeToday } from '../domain/stats';
 import { applyUpdate, useOffline } from '../offline/register';
+import { updateBadge } from '../reminders/device';
 import { Notice, Wordmark } from '../ui/components/common';
 import { AddKnowledge } from '../ui/screens/AddKnowledge';
 import { CardEditor } from '../ui/screens/CardEditor';
@@ -116,6 +117,11 @@ function Shell() {
     () => summarizeToday(ws.activeCards, ws.schedules, ws.reviews, ws.now, ws.preferences.timezone),
     [ws.activeCards, ws.schedules, ws.reviews, ws.now, ws.preferences.timezone],
   );
+
+  // Keep the count on the app's icon current while the app is open; each reminder sets it too.
+  useEffect(() => {
+    if (ws.status === 'ready') void updateBadge(summary.dueCount);
+  }, [ws.status, summary.dueCount]);
 
   // On navigation: close the menu, drop stale messages, move focus to the new page heading.
   useEffect(() => {

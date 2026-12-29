@@ -8,8 +8,10 @@ import { checkBackupSize, countWorkspace, parseBackupText, type WorkspaceCounts,
 import { browserTimeZone, formatDateTime, supportedTimeZones } from '../../domain/time';
 import { SESSION_SIZES, type AiFeedbackMode, type ReadingSize, type SessionSize } from '../../domain/types';
 import { useOffline } from '../../offline/register';
+import { unsubscribe } from '../../reminders/device';
 import { downloadContentExport, downloadFullBackup } from '../backupActions';
 import { ConfirmDialog, Notice, PageHeader, Segmented } from '../components/common';
+import { ReminderSettings } from './ReminderSettings';
 import { SyncSettings } from './SyncSettings';
 
 const READING_SIZES: Array<{ value: ReadingSize; label: string; hint: string }> = [
@@ -99,6 +101,8 @@ export function Settings() {
     setRestoring(true);
     try {
       await ws.repo.replaceWorkspace(restore.data);
+      // Restoring disconnects sync, and reminders come from the sync server.
+      await unsubscribe();
       await ws.refresh();
       setRestore(null);
       navigate(syncHost ? 'settings' : '');
@@ -118,6 +122,7 @@ export function Settings() {
     setBusy(true);
     try {
       await ws.repo.deleteAllData();
+      await unsubscribe();
       await ws.refresh();
       setDeleteOpen(false);
       setDeleteText('');
@@ -211,7 +216,7 @@ export function Settings() {
           {syncHost ? (
             <p>
               Recall keeps everything in this browser’s local storage on this device, and syncs it with your server at{' '}
-              <strong>{syncHost}</strong>. Nothing is sent anywhere else.
+              <strong>{syncHost}</strong>. Nothing goes anywhere else unless you turn on reminders or AI feedback below.
             </p>
           ) : (
             <p>
@@ -319,6 +324,8 @@ export function Settings() {
       </section>
 
       <SyncSettings />
+
+      <ReminderSettings />
 
       <AiSettings />
 

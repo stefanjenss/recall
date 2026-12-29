@@ -4,6 +4,7 @@
 // time; the others reload when it brings in changes.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { unsubscribe } from '../reminders/device';
 import type { SyncStatus } from '../storage/repository';
 import { SyncError } from '../sync/client';
 import { connectDevice, probeServer, runSync, type JoinMode, type SyncOutcome } from '../sync/engine';
@@ -160,6 +161,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       },
       disconnect: async () => {
         await repo.disconnectSync();
+        // Reminders come from the server this device just left.
+        await unsubscribe();
         await refresh('sync');
         await reloadStatus();
       },

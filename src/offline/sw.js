@@ -50,6 +50,45 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
+// Review reminders. The sync server sends one JSON shape (server/reminders.ts).
+// Safari 18.4 and later show it themselves; other browsers deliver it here.
+// Every push must show a notification, or Safari withdraws permission, so an
+// unreadable message still shows a plain one.
+self.addEventListener('push', (event) => {
+  let message = null;
+  try {
+    message = event.data.json();
+  } catch {
+    // Show the plain notification.
+  }
+  const notification = (message && message.notification) || {};
+  const badge = message && message.app_badge;
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(notification.title || 'Time to review', {
+        body: notification.body || 'Open Recall to see what’s due.',
+        tag: 'recall-reminder',
+        icon: new URL('./icon-192.png', SCOPE).href,
+      }),
+      Number.isInteger(badge) && self.navigator.setAppBadge
+        ? (badge > 0 ? self.navigator.setAppBadge(badge) : self.navigator.clearAppBadge()).catch(() => undefined)
+        : undefined,
+    ]),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      // An open app keeps its place (there may be an answer half typed); otherwise open Today.
+      const windows = await self.clients.matchAll({ type: 'window' });
+      if (windows.length > 0) await windows[0].focus();
+      else await self.clients.openWindow(new URL('./#/', SCOPE).href);
+    })(),
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;

@@ -10,10 +10,13 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { WorkspaceData } from '../src/content/backup';
-import type { Preferences } from '../src/domain/types';
+import type { CardWithSchedule } from '../src/domain/queue';
+import { isValidTimeZone } from '../src/domain/time';
+import type { Card, Preferences, Schedule } from '../src/domain/types';
 import { upgradeRecord } from '../src/domain/upgrade';
 import { mergeRecord } from '../src/sync/merge';
 import {
+  PREFERENCES_KEY,
   SYNC_PROTOCOL,
   validateChange,
   type PushResult,
@@ -21,6 +24,7 @@ import {
   type SyncRecord,
   type SyncStore,
 } from '../src/sync/protocol';
+import { openReminderTable, type ReminderTable } from './reminders';
 
 const SCHEMA_VERSION = 2;
 
@@ -42,6 +46,14 @@ export interface ServerStore {
   exportData(): WorkspaceData;
   /** Delete every record and start a new server copy. Returns the new server ID. */
   reset(): string;
+  /** Every card that has a schedule, for counting what's due. */
+  studyItems(): CardWithSchedule[];
+  /** The learner's timezone from synced preferences, or null before any have arrived. */
+  timezone(): string | null;
+  /** A value the server keeps for itself, created on first use. Survives a reset. */
+  setting(key: string, create: () => string): string;
+  /** Devices that asked for review reminders. Not synced, not in backups, and kept through a reset. */
+  reminders: ReminderTable;
   close(): void;
 }
 
@@ -67,6 +79,7 @@ export function openServerStore(path: string): ServerStore {
      WHERE seq > ? AND (origin IS NULL OR origin <> ?) ORDER BY seq LIMIT ?`,
   );
   const allRows = db.prepare('SELECT store, key, seq, hlc, value FROM records ORDER BY seq');
+  const storeRows = db.prepare('SELECT value FROM records WHERE store = ?');
   const maxSeq = db.prepare('SELECT coalesce(max(seq), 0) AS seq FROM records');
   const counts = db.prepare(
     `SELECT count(*) AS records,
@@ -207,6 +220,32 @@ export function openServerStore(path: string): ServerStore {
         return serverId;
       });
     },
+
+    studyItems() {
+      const values = <T>(name: SyncStore) =>
+        (storeRows.all(name) as Array<{ value: string }>).map((row) => JSON.parse(row.value) as T);
+      const cards = new Map(values<Card>('cards').map((card) => [card.id, card]));
+      return values<Schedule>('schedules').flatMap((schedule) => {
+        const card = cards.get(schedule.cardId);
+        return card ? [{ card, schedule }] : [];
+      });
+    },
+
+    timezone() {
+      const row = getRow.get('preferences', PREFERENCES_KEY) as Row | undefined;
+      const timezone = row && (JSON.parse(row.value) as Preferences).timezone;
+      return timezone && isValidTimeZone(timezone) ? timezone : null;
+    },
+
+    setting(key, create) {
+      const existing = setting(key);
+      if (existing !== null) return existing;
+      const value = create();
+      putSetting.run(key, value);
+      return value;
+    },
+
+    reminders: openReminderTable(db),
 
     close() {
       db.close();

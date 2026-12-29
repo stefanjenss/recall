@@ -5,7 +5,8 @@
 //   node dist-server/recall-server.mjs backup [file]
 //                                                 write the server's data as a recall-backup file
 //
-// Settings come from environment variables; see docs/SYNC.md and docs/AI.md.
+// Settings come from environment variables; see docs/SYNC.md, docs/AI.md, and
+// docs/REMINDERS.md.
 
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,9 +17,13 @@ import { buildBackup } from '../src/content/backup';
 import { MAX_BODY_BYTES } from '../src/sync/protocol';
 import { createAiService, destinationOf, readAiConfig, type AiConfig } from './ai';
 import { createHandler } from './handler';
+import { createReminderService } from './reminders';
 import { openServerStore } from './store';
 
 const MIN_KEY_LENGTH = 16;
+const REMINDER_CHECK_MS = 30_000;
+/** Push services require a contact but don't check it; this default identifies nobody. */
+const DEFAULT_PUSH_CONTACT = 'mailto:recall@example.com';
 
 interface Config {
   host: string;
@@ -29,6 +34,7 @@ interface Config {
   keyFromEnv: string | null;
   /** null: AI feedback is off. */
   ai: AiConfig | null;
+  pushContact: string;
 }
 
 function readConfig(env: NodeJS.ProcessEnv): Config {
@@ -43,6 +49,9 @@ function readConfig(env: NodeJS.ProcessEnv): Config {
     console.warn(`No built app at ${staticDir} (run npm run build). Serving the sync API only.`);
     staticDir = null;
   }
+  const pushContact = env.RECALL_PUSH_CONTACT?.trim() || DEFAULT_PUSH_CONTACT;
+  if (!/^(mailto:.+@.+|https:\/\/.+)$/.test(pushContact))
+    throw new Error('RECALL_PUSH_CONTACT must start with mailto: or https://.');
   return {
     host: env.RECALL_HOST ?? '127.0.0.1',
     port,
@@ -54,6 +63,7 @@ function readConfig(env: NodeJS.ProcessEnv): Config {
       .filter(Boolean),
     keyFromEnv: env.RECALL_SYNC_KEY?.trim() || null,
     ai: readAiConfig(env),
+    pushContact,
   };
 }
 
@@ -90,6 +100,7 @@ function serve(config: Config) {
   const { key, source } = loadSyncKey(config);
   const store = openServerStore(join(config.dataDir, 'recall-sync.sqlite'));
   const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
+  const reminders = createReminderService(store, { contact: config.pushContact, log });
   const handle = createHandler({
     store,
     syncKey: key,
@@ -97,6 +108,7 @@ function serve(config: Config) {
     allowedOrigins: config.allowedOrigins,
     backupDir: join(config.dataDir, 'backups'),
     ai: config.ai ? createAiService(config.ai, { log }) : null,
+    reminders,
     log,
   });
 
@@ -116,7 +128,7 @@ function serve(config: Config) {
       response.headers.forEach((value, name) => (out[name] = value));
       res.writeHead(response.status, out);
       res.end(method === 'HEAD' ? undefined : Buffer.from(await response.arrayBuffer()));
-      if (req.url?.startsWith('/api/sync/') || req.url?.startsWith('/api/ai/'))
+      if (req.url && /^\/api\/(sync|ai|reminders)\//.test(req.url))
         log(`${method} ${req.url.split('?')[0]} ${response.status} ${Date.now() - started}ms`);
     } catch (err) {
       const status = (err as { status?: number }).status ?? 500;
@@ -132,6 +144,7 @@ function serve(config: Config) {
     log(`Data: ${config.dataDir}`);
     log(`Sync key: ${source}`);
     if (config.allowedOrigins.length > 0) log(`Allowed browser origins: ${config.allowedOrigins.join(', ')}`);
+    log('Review reminders: checked every 30 seconds for devices that turn them on (docs/REMINDERS.md)');
     log(
       config.ai
         ? `AI feedback: ${config.ai.model} via ${destinationOf(config.ai)}, up to ${config.ai.dailyLimit} requests a day`
@@ -139,8 +152,15 @@ function serve(config: Config) {
     );
   });
 
+  const checkReminders = () =>
+    reminders
+      .tick()
+      .catch((err: unknown) => log(`reminders: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`));
+  const reminderTimer = setInterval(() => void checkReminders(), REMINDER_CHECK_MS);
+
   const stop = () => {
     log('Shutting down');
+    clearInterval(reminderTimer);
     server.close(() => {
       store.close();
       process.exit(0);
