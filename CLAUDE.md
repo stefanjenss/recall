@@ -53,7 +53,7 @@ spec is `docs/PRD.md`; read the relevant section before changing behavior.
   screens only 700–800px. A layout with a side column measures the content column (`@container main`), not the window.
 - Hover effects go inside `@media (hover: hover)`: touch screens keep `:hover` after a tap.
 - Never show state by color alone; pair it with text or shape.
-- Keep copy honest: self-ratings are "self-reported", long intervals are "spacing, not mastery", and there's no AI in P0.
+- Keep copy honest: self-ratings are "self-reported", long intervals are "spacing, not mastery", and AI feedback is optional, experimental, and never rates a card.
 - American English.
 
 ## Verifying UI changes
