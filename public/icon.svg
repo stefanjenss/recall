@@ -4,7 +4,7 @@
   <rect x="143" y="96" width="226" height="306" rx="42" fill="#2f8560" transform="rotate(-13 256 249) translate(-24 6)"/>
   <g transform="rotate(9 256 256) translate(12 0)">
     <rect x="143" y="103" width="226" height="306" rx="42" fill="url(#card)" stroke="#0c1d17" stroke-width="16"/>
-    <path fill="none" stroke="#0c1d17" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" d="M212 212V314M212 262c0-32 20-50 52-50"/>
-    <circle cx="296" cy="310" r="23" fill="#0c1d17"/>
+    <!-- "r." in DM Sans Bold, as outlines -->
+    <path fill="#0c1d17" d="M188.4 319.8V194H218.3L221.6 217.2Q226.1 209 232.9 203.2Q239.8 197.5 248.6 194.2Q257.5 191 268.2 191V226.7H256.7Q249.3 226.7 242.9 228.4Q236.5 230.2 231.8 234Q227.1 237.9 224.6 244.6Q222.1 251.4 222.1 261.6V319.8ZM303.2 321Q293.7 321 287.9 315.4Q282.2 309.8 282.2 301.5Q282.2 293.3 287.9 287.7Q293.7 282.1 303.2 282.1Q312.1 282.1 317.9 287.7Q323.6 293.3 323.6 301.5Q323.6 309.8 317.9 315.4Q312.1 321 303.2 321Z"/>
   </g>
 </svg>
