@@ -23,6 +23,7 @@ If you remove Recall from the Home Screen and add it again, for a new icon say, 
 
 - Once a day, at the chosen time in the timezone set in Settings, if at least one card is due. If none is, the server
   keeps looking for three hours and sends one when a card comes due; after that it waits for the next day.
+- Changing the time never brings a second reminder on a day that already had one; the new time starts the next day.
 - It says how many cards are due now and how many more come due later that day. It never includes card text or topics,
   because a notification can show on a locked screen.
 - It also sets the count on Recall's icon. Opening Recall updates the count.
@@ -38,6 +39,13 @@ nothing needs to reach the server from the internet.
 
 Push services require a contact address with each request. The default, `mailto:recall@example.com`, identifies nobody. Set
 `RECALL_PUSH_CONTACT` to a `mailto:` or `https://` address to use your own.
+
+## Turning them off
+
+**Turn off** in Settings, disconnecting from sync, restoring a backup, and deleting all data each stop this device's
+reminders in two ways: the server forgets the device, and the phone ends its subscription. Either is enough, so it also
+works while the server is out of reach. If both fail, Recall says so; turn off notifications for Recall in the phone's
+own settings.
 
 ## If one doesn't arrive
 

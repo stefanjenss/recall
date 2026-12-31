@@ -8,6 +8,7 @@ import {
   handledDayOnSave,
   isReminderOpen,
   REMINDER_WINDOW_MINUTES,
+  type ReminderDays,
   reminderText,
   type DueCounts,
 } from '../src/domain/reminders';
@@ -19,9 +20,8 @@ import type { ServerStore } from './store';
 const RETRY_MS = 5 * 60_000;
 const TEST_TTL_SECONDS = 300;
 
-interface ReminderRow extends SaveReminderRequest {
-  /** The local day already dealt with: sent, given up on, or past when the reminder was saved. */
-  handledDay: string | null;
+interface ReminderRow extends SaveReminderRequest, ReminderDays {
+  /** Includes tests, so it can't stand in for `sentDay`. */
   lastSentAt: number | null;
   lastError: string | null;
 }
@@ -29,9 +29,10 @@ interface ReminderRow extends SaveReminderRequest {
 export interface ReminderTable {
   all(): ReminderRow[];
   get(endpoint: string): ReminderRow | null;
+  /** Keeps `sentDay` when the device already has a reminder, so a new time can't bring a second one that day. */
   save(request: SaveReminderRequest, handledDay: string | null): void;
-  /** `handledDay` undefined leaves it as it is. Does nothing if the row is gone. */
-  record(endpoint: string, result: { sentAt?: number; error: string | null; handledDay?: string }): void;
+  /** Fields left out stay as they are. Does nothing if the row is gone. */
+  record(endpoint: string, result: { sentAt?: number; error: string | null } & Partial<ReminderDays>): void;
   remove(endpoint: string): void;
 }
 
@@ -48,12 +49,13 @@ export function openReminderTable(db: DatabaseSync): ReminderTable {
       time TEXT NOT NULL,
       timezone TEXT NOT NULL,
       app_url TEXT NOT NULL,
+      sent_day TEXT,
       handled_day TEXT,
       last_sent_at INTEGER,
       last_error TEXT
     ) WITHOUT ROWID
   `);
-  const columns = `endpoint, p256dh, auth, time, timezone, app_url AS appUrl, handled_day AS handledDay,
+  const columns = `endpoint, p256dh, auth, time, timezone, app_url AS appUrl, sent_day AS sentDay, handled_day AS handledDay,
     last_sent_at AS lastSentAt, last_error AS lastError`;
   const all = db.prepare(`SELECT ${columns} FROM reminders`);
   const get = db.prepare(`SELECT ${columns} FROM reminders WHERE endpoint = ?`);
@@ -63,7 +65,8 @@ export function openReminderTable(db: DatabaseSync): ReminderTable {
        timezone = excluded.timezone, app_url = excluded.app_url, handled_day = excluded.handled_day, last_error = NULL`,
   );
   const record = db.prepare(
-    `UPDATE reminders SET last_sent_at = coalesce(?, last_sent_at), last_error = ?, handled_day = coalesce(?, handled_day)
+    `UPDATE reminders SET last_sent_at = coalesce(?, last_sent_at), last_error = ?, sent_day = coalesce(?, sent_day),
+       handled_day = coalesce(?, handled_day)
      WHERE endpoint = ?`,
   );
   const remove = db.prepare('DELETE FROM reminders WHERE endpoint = ?');
@@ -71,7 +74,7 @@ export function openReminderTable(db: DatabaseSync): ReminderTable {
     all: () => all.all() as unknown as ReminderRow[],
     get: (endpoint) => (get.get(endpoint) as unknown as ReminderRow | undefined) ?? null,
     save: (r, handledDay) => void save.run(r.endpoint, r.p256dh, r.auth, r.time, r.timezone, r.appUrl, handledDay),
-    record: (endpoint, r) => void record.run(r.sentAt ?? null, r.error, r.handledDay ?? null, endpoint),
+    record: (endpoint, r) => void record.run(r.sentAt ?? null, r.error, r.sentDay ?? null, r.handledDay ?? null, endpoint),
     remove: (endpoint) => void remove.run(endpoint),
   };
 }
@@ -125,16 +128,16 @@ export function createReminderService(
   }
 
   /** Record what every send has in common, and drop devices that are gone. */
-  function settle(row: ReminderRow, result: PushResult, what: string, handledDay?: string) {
+  function settle(row: ReminderRow, result: PushResult, what: string, day?: string) {
     const host = new URL(row.endpoint).hostname;
     if (result.status === 'gone') {
       table.remove(row.endpoint);
       log(`${what}: a device at ${host} no longer accepts notifications; removed it`);
     } else if (result.status === 'sent') {
-      table.record(row.endpoint, { sentAt: now(), error: null, handledDay });
+      table.record(row.endpoint, { sentAt: now(), error: null, sentDay: day });
       log(`${what}: sent via ${host}`);
     } else {
-      table.record(row.endpoint, { error: result.reason, handledDay: result.retry ? undefined : handledDay });
+      table.record(row.endpoint, { error: result.reason, handledDay: result.retry ? undefined : day });
       log(`${what}: failed: ${result.reason}`);
     }
   }
@@ -162,10 +165,13 @@ export function createReminderService(
       if (ticking) return;
       ticking = true;
       try {
-        for (const row of table.all()) {
+        for (const { endpoint } of table.all()) {
+          // Read again: the device may have changed or turned off its reminder while another was being sent.
+          const row = table.get(endpoint);
+          if (!row) continue;
           const at = now();
           const zone = zoneOf(row);
-          if (!isReminderOpen(row.time, row.handledDay, at, zone) || at < (retryAt.get(row.endpoint) ?? 0)) continue;
+          if (!isReminderOpen(row.time, row, at, zone) || at < (retryAt.get(row.endpoint) ?? 0)) continue;
           // Nothing due yet: look again on the next tick, until the window closes.
           const due = dueCounts(at, zone);
           if (due.now === 0) continue;

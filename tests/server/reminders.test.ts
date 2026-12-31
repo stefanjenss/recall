@@ -223,6 +223,52 @@ describe('the daily reminder', () => {
     expect(pushes).toHaveLength(1);
   });
 
+  it('sends no second reminder the same day when the time changes after one went out', async () => {
+    await deviceWithCards(3);
+    await client().save(request);
+    now = EIGHT + 60 * MIN;
+    await service.tick();
+    expect(pushes).toHaveLength(1);
+
+    now += 5 * MIN;
+    await client().save({ ...request, time: '11:00' });
+    now = EIGHT + 180 * MIN;
+    await service.tick();
+    expect(pushes).toHaveLength(1);
+
+    now += 24 * 60 * MIN;
+    await service.tick();
+    expect(pushes).toHaveLength(2);
+  });
+
+  it('still sends at a later time chosen the same day when none has gone out, whatever tests were sent', async () => {
+    await deviceWithCards(1);
+    now = EIGHT + 120 * MIN;
+    await client().save(request); // 9:00 has passed
+    await client().test(ENDPOINT);
+    await client().save({ ...request, time: '11:00' });
+    now = EIGHT + 180 * MIN;
+    await service.tick();
+    expect(pushes.map((p) => (p.message.notification as { title: string }).title)).toEqual([
+      'Reminders are working',
+      'Time to review',
+    ]);
+  });
+
+  it('skips a device that turns off while another is being sent to', async () => {
+    await deviceWithCards(1);
+    const second = 'https://web.push.apple.com/device-2';
+    await client().save(request);
+    await client().save({ ...request, endpoint: second });
+    now = EIGHT + 60 * MIN;
+    answer = () => {
+      service.remove(second);
+      return new Response(null, { status: 201 });
+    };
+    await service.tick();
+    expect(pushes.map((p) => p.url)).toEqual([ENDPOINT]);
+  });
+
   it('retries an outage after five minutes and shows the reason meanwhile', async () => {
     await deviceWithCards(1);
     await client().save(request);

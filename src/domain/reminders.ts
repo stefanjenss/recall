@@ -34,9 +34,18 @@ export function minuteOfDay(ts: number, timeZone: string): number {
   return get('hour') * 60 + get('minute');
 }
 
-/** True from the chosen time until the window closes or the day ends, unless `handledDay` is already today. */
-export function isReminderOpen(time: string, handledDay: string | null, now: number, timeZone: string): boolean {
-  if (handledDay === dayKey(now, timeZone)) return false;
+export interface ReminderDays {
+  /** The latest local day a daily reminder went out. Rescheduling never clears it. */
+  sentDay: string | null;
+  /** The latest local day set aside without sending: refused, or its time had passed when the reminder was saved. */
+  handledDay: string | null;
+}
+
+/** True from the chosen time until the window closes or the day ends, unless today is already dealt with. */
+export function isReminderOpen(time: string, days: ReminderDays, now: number, timeZone: string): boolean {
+  const today = dayKey(now, timeZone);
+  // `>=`: after a move west, the day of the last reminder can still be "tomorrow".
+  if (days.handledDay === today || (days.sentDay !== null && days.sentDay >= today)) return false;
   const late = minuteOfDay(now, timeZone) - minutesOf(time);
   return late >= 0 && late < REMINDER_WINDOW_MINUTES;
 }

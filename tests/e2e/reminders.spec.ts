@@ -60,6 +60,7 @@ async function fakePushService(page: Page) {
         options: { applicationServerKey, userVisibleOnly: true },
         getKey: (name: string) => new Uint8Array(name === 'auth' ? 16 : 65).fill(4).buffer,
         unsubscribe: async () => {
+          if (localStorage.getItem('e2e-stuck')) throw new Error('unsubscribe failed');
           localStorage.removeItem(STORE);
           return true;
         },
@@ -73,6 +74,29 @@ async function fakePushService(page: Page) {
     // The real permission prompt can't be shown headless; the test decides the answer.
     Notification.requestPermission = async () => (localStorage.getItem('e2e-deny') ? 'denied' : 'granted');
   });
+}
+
+/** Whether the server would still send to the stand-in device. */
+async function serverHasReminder(url: string) {
+  const response = await fetch(`${url}api/reminders/v1/status`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: 'https://web.push.apple.com/e2e-device' }),
+  });
+  return ((await response.json()) as { reminder: unknown }).reminder !== null;
+}
+
+async function connect(page: Page) {
+  await page.getByLabel('Sync key').fill(KEY);
+  await page.getByRole('button', { name: 'Check connection' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.locator('#reminders')).toContainText('Off for this device');
+}
+
+async function disconnect(page: Page) {
+  await page.getByRole('button', { name: 'Disconnect this device…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(page.locator('#reminders')).toContainText('Connect to your sync server first');
 }
 
 async function expectNoAxeViolations(page: Page, label: string) {
@@ -100,10 +124,7 @@ test('reminders turn on, change time, survive a reload, and turn off', async ({ 
   const section = page.locator('#reminders');
   await expect(section).toContainText('Connect to your sync server first');
 
-  await page.getByLabel('Sync key').fill(KEY);
-  await page.getByRole('button', { name: 'Check connection' }).click();
-  await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(section).toContainText('Off for this device');
+  await connect(page);
 
   await page.evaluate(() => localStorage.setItem('e2e-deny', '1'));
   await section.getByRole('button', { name: 'Turn on reminders' }).click();
@@ -130,9 +151,64 @@ test('reminders turn on, change time, survive a reload, and turn off', async ({ 
   // Leaving the sync server ends reminders too.
   await section.getByRole('button', { name: 'Turn on reminders' }).click();
   await expect(section).toContainText('On for this device');
-  await page.getByRole('button', { name: 'Disconnect this device…' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
-  await expect(section).toContainText('Connect to your sync server first');
+  expect(await serverHasReminder(recall.url)).toBe(true);
+  await disconnect(page);
+  expect(await page.evaluate(() => localStorage.getItem('e2e-push-key'))).toBeNull();
+  expect(await serverHasReminder(recall.url)).toBe(false);
+  await context.close();
+});
+
+test('leaving stops reminders from either side, and says so when neither works', async ({ browser }, testInfo) => {
+  const offset = { desktop: 0, phone: 40, tablet: 80 }[testInfo.project.name] ?? 0;
+  recall = await startRecall(4720 + testInfo.workerIndex + offset);
+  const { url } = recall;
+  const context = await browser.newContext({ baseURL: url });
+  const page = await context.newPage();
+  await fakePushService(page);
+  await page.goto('./#/settings');
+  const section = page.locator('#reminders');
+  const turnOn = async () => {
+    await section.getByRole('button', { name: 'Turn on reminders' }).click();
+    await expect(section).toContainText('On for this device');
+  };
+  const blockServer = () => page.route('**/api/reminders/v1/remove', (route) => route.abort());
+  const warning = page.getByText(/Reminders couldn’t be turned off/);
+
+  // The browser won't unsubscribe: the server forgetting the device is enough.
+  await connect(page);
+  await turnOn();
+  await page.evaluate(() => localStorage.setItem('e2e-stuck', '1'));
+  await disconnect(page);
+  await expect(warning).toHaveCount(0);
+  expect(await serverHasReminder(url)).toBe(false);
+
+  // Neither works: turning off reports it and stays on, and disconnecting still goes ahead with a warning.
+  await connect(page);
+  await turnOn();
+  await blockServer();
+  await section.getByRole('button', { name: 'Turn off' }).click();
+  await expect(section.getByRole('alert')).toContainText('Reminders couldn’t be turned off');
+  await expect(section).toContainText('On for this device');
+  await disconnect(page);
+  await expect(warning).toBeVisible();
+
+  // The server is out of reach: ending the subscription is enough, here while deleting everything.
+  await page.evaluate(() => localStorage.removeItem('e2e-stuck'));
+  await page.unroute('**/api/reminders/v1/remove');
+  await page.reload();
+  await page.getByLabel('Sync key').fill(KEY);
+  await page.getByRole('button', { name: 'Check connection' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(section).toContainText('On for this device');
+  await blockServer();
+  await page.locator('.settings__danger').getByRole('button').click();
+  await page.getByRole('dialog').getByRole('textbox').fill('delete');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /Delete/ })
+    .click();
+  await expect(page.getByText('All Recall data in this browser was deleted.')).toBeVisible();
+  await expect(warning).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('e2e-push-key'))).toBeNull();
   await context.close();
 });

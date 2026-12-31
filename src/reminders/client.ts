@@ -19,6 +19,7 @@ export function createReminderClient(opts: {
   url: string;
   key: string;
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+  timeoutMs?: number;
 }): ReminderClient {
   const doFetch = opts.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init));
   const base = new URL(REMINDERS_API_PATH, opts.url);
@@ -30,7 +31,10 @@ export function createReminderClient(opts: {
         method: 'POST',
         headers: { Authorization: `Bearer ${opts.key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(TIMEOUT_MS) : undefined,
+        signal:
+          typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+            ? AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS)
+            : undefined,
         cache: 'no-store',
         credentials: 'omit',
       });

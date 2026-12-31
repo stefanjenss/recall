@@ -7,7 +7,14 @@ import { isDue } from '../../domain/queue';
 import { formatDateTime } from '../../domain/time';
 import { useOffline } from '../../offline/register';
 import { createReminderClient, ReminderError, type ReminderClient } from '../../reminders/client';
-import { currentSubscription, reminderSupport, subscribe, unsubscribe, updateBadge } from '../../reminders/device';
+import {
+  currentSubscription,
+  reminderSupport,
+  STILL_ON_WARNING,
+  subscribe,
+  turnOffReminders,
+  updateBadge,
+} from '../../reminders/device';
 import type { ReminderStatusResponse } from '../../reminders/protocol';
 import { Notice } from '../components/common';
 
@@ -209,10 +216,7 @@ function Reminder() {
               disabled={busy}
               onClick={() =>
                 void act(async () => {
-                  // Either half is enough: without a subscription, the push service turns the server away.
-                  const removed = await client.remove(endpoint!).catch((err: unknown) => err);
-                  await unsubscribe();
-                  if (removed instanceof Error && (await currentSubscription())) throw removed;
+                  if (!(await turnOffReminders(await repo.getSyncConfig()))) throw new ReminderError(STILL_ON_WARNING);
                   setLoaded({ state: 'ready', client, endpoint: null, server: { ...server, reminder: null } });
                   show('Reminders are off for this device.', 'info');
                 })

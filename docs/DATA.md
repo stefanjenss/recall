@@ -286,11 +286,11 @@ record it pulls before storing it.
 stored records in the quick-check shape, in place and without new sequence numbers, using the same upgrades as
 devices.
 
-| Table       | Columns                                                                                                                                                                            |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `records`   | `store`, `key` (primary key), `seq` (unique, increasing across all writes), `hlc`, `value` (JSON), `origin` (device that wrote it as-is, or null after a merge), `updated_at`      |
-| `settings`  | `serverId`, `lastSeq`, `pushKey` (signs review reminders)                                                                                                                          |
-| `reminders` | One row per device with review reminders on: push subscription (`endpoint`, `p256dh`, `auth`), `time`, fallback `timezone`, `app_url`, `handled_day`, `last_sent_at`, `last_error` |
+| Table       | Columns                                                                                                                                                                                                                                                                            |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `records`   | `store`, `key` (primary key), `seq` (unique, increasing across all writes), `hlc`, `value` (JSON), `origin` (device that wrote it as-is, or null after a merge), `updated_at`                                                                                                      |
+| `settings`  | `serverId`, `lastSeq`, `pushKey` (signs review reminders)                                                                                                                                                                                                                          |
+| `reminders` | One row per device with review reminders on: push subscription (`endpoint`, `p256dh`, `auth`), `time`, fallback `timezone`, `app_url`, `sent_day` (last daily reminder; kept when the time changes), `handled_day` (a day set aside without sending), `last_sent_at`, `last_error` |
 
 `reminders` is created if missing, without a schema version bump, so an older server can still open the database. It
 isn't synced or included in backups, and it and `pushKey` survive a reset.

@@ -313,8 +313,8 @@ so the wash and hero rows were calculated by hand against the darkest or lightes
   the same JSON to the service worker. `app_badge` sits at the top level, where WebKit's parser reads it.
 - **No new dependency.** Encryption (RFC 8291) and signing (RFC 8292) are about 100 lines on `node:crypto`, checked against
   the RFC's worked example. The server sends only to known push services, so a request can't aim it at the home network.
-- **Turning off needs no server.** Ending the subscription makes the push service answer "gone", and the server then
-  forgets the device.
+- **Turning off works from either side.** The app asks the server to forget the device and ends the browser's subscription,
+  which makes the push service answer "gone". It warns only if both fail, and never blocks disconnecting or deleting.
 
 ## AI feedback (November 2026)
 

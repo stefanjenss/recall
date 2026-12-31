@@ -4,7 +4,7 @@
 // time; the others reload when it brings in changes.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { unsubscribe } from '../reminders/device';
+import { turnOffReminders } from '../reminders/device';
 import type { SyncStatus } from '../storage/repository';
 import { SyncError } from '../sync/client';
 import { connectDevice, probeServer, runSync, type JoinMode, type SyncOutcome } from '../sync/engine';
@@ -24,7 +24,8 @@ export interface SyncContextValue {
   syncNow: () => Promise<void>;
   probe: (url: string, key: string) => Promise<ServerInfo>;
   connect: (opts: { url: string; key: string; info: ServerInfo; mode: JoinMode }) => Promise<SyncOutcome | null>;
-  disconnect: () => Promise<void>;
+  /** `remindersOff` is false if this device's reminders couldn't be turned off and may keep coming. */
+  disconnect: () => Promise<{ remindersOff: boolean }>;
 }
 
 const SyncContext = createContext<SyncContextValue | null>(null);
@@ -160,11 +161,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         }
       },
       disconnect: async () => {
+        // Reminders come from the server this device is leaving. Do this first, while the sync key is still here.
+        const remindersOff = await turnOffReminders(await repo.getSyncConfig());
         await repo.disconnectSync();
-        // Reminders come from the server this device just left.
-        await unsubscribe();
         await refresh('sync');
         await reloadStatus();
+        return { remindersOff };
       },
     }),
     [status, syncing, run, repo, refresh, reloadStatus],

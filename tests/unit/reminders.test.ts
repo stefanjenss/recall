@@ -17,19 +17,28 @@ const at = (hour: number, minute = 0) => Date.UTC(2026, 11, 29, hour + 6, minute
 const item = (dueAt: number, over: { paused?: boolean; deletedAt?: number } = {}) =>
   ({ card: { deletedAt: over.deletedAt ?? null }, schedule: { dueAt, paused: over.paused ?? false } }) as CardWithSchedule;
 
+const handled = (day: string | null) => ({ sentDay: null, handledDay: day });
+const sent = (day: string) => ({ sentDay: day, handledDay: null });
+
 describe('when a reminder is owed', () => {
   it('opens at the chosen local time and closes three hours later', () => {
-    expect(isReminderOpen('09:00', null, at(8, 59), TZ)).toBe(false);
-    expect(isReminderOpen('09:00', null, at(9), TZ)).toBe(true);
-    expect(isReminderOpen('09:00', null, at(11, 59), TZ)).toBe(true);
-    expect(isReminderOpen('09:00', null, at(12), TZ)).toBe(false);
+    expect(isReminderOpen('09:00', handled(null), at(8, 59), TZ)).toBe(false);
+    expect(isReminderOpen('09:00', handled(null), at(9), TZ)).toBe(true);
+    expect(isReminderOpen('09:00', handled(null), at(11, 59), TZ)).toBe(true);
+    expect(isReminderOpen('09:00', handled(null), at(12), TZ)).toBe(false);
   });
 
   it('comes once per local day', () => {
-    expect(isReminderOpen('09:00', '2026-12-29', at(9, 30), TZ)).toBe(false);
-    expect(isReminderOpen('09:00', '2026-12-28', at(9, 30), TZ)).toBe(true);
+    expect(isReminderOpen('09:00', handled('2026-12-29'), at(9, 30), TZ)).toBe(false);
+    expect(isReminderOpen('09:00', handled('2026-12-28'), at(9, 30), TZ)).toBe(true);
     // 11 PM in Chicago is already the 30th in UTC; the local day is what counts.
-    expect(isReminderOpen('22:30', '2026-12-29', at(23), TZ)).toBe(false);
+    expect(isReminderOpen('22:30', handled('2026-12-29'), at(23), TZ)).toBe(false);
+  });
+
+  it('stays closed on a day that had one, even after the timezone moves back a day', () => {
+    expect(isReminderOpen('11:00', sent('2026-12-29'), at(11), TZ)).toBe(false);
+    expect(isReminderOpen('11:00', sent('2026-12-30'), at(11), TZ)).toBe(false);
+    expect(isReminderOpen('11:00', sent('2026-12-28'), at(11), TZ)).toBe(true);
   });
 
   it('never opens on the spot when a time that has passed is saved', () => {
@@ -41,7 +50,7 @@ describe('when a reminder is owed', () => {
     // Chicago goes from 1:59 to 3:00 on 2026-03-08.
     const three = Date.UTC(2026, 2, 8, 8, 0);
     expect(minuteOfDay(three, TZ)).toBe(180);
-    expect(isReminderOpen('02:30', '2026-03-07', three, TZ)).toBe(true);
+    expect(isReminderOpen('02:30', handled('2026-03-07'), three, TZ)).toBe(true);
   });
 
   it('accepts only 24-hour times', () => {

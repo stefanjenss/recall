@@ -1,6 +1,7 @@
 // This browser's side of reminders: whether it can show them, its push
 // subscription, and the count on the app's icon.
 
+import { createReminderClient } from './client';
 import type { PushTarget } from './protocol';
 
 export type ReminderSupport =
@@ -57,18 +58,46 @@ export async function subscribe(publicKey: string): Promise<PushTarget> {
   };
 }
 
+/** Shown when neither half of turning off worked, so a reminder could still arrive. */
+export const STILL_ON_WARNING =
+  'Reminders couldn’t be turned off, so they may keep coming. To stop them, turn off notifications for Recall in this device’s settings.';
+
+/** Don't hold up disconnecting or deleting for long when the server is out of reach. */
+const TURN_OFF_TIMEOUT_MS = 5_000;
+
 /**
- * Stop this browser's reminders. The push service then refuses the server's
- * next message, and the server forgets the device, so this is enough even
- * when the server can't be reached.
+ * Turn off this device's reminders in both places: the server forgets the
+ * device, and the browser ends its subscription. Either is enough, because the
+ * push service refuses messages for an ended subscription and the server then
+ * drops the device. Returns false if both failed and reminders may continue.
  */
-export async function unsubscribe(): Promise<void> {
+export async function turnOffReminders(server: { url: string; key: string } | null): Promise<boolean> {
+  if (reminderSupport() !== 'ready') return true;
+  let subscription: PushSubscription | null;
   try {
-    await (await currentSubscription())?.unsubscribe();
+    subscription = await currentSubscription();
+  } catch {
+    return false;
+  }
+  if (!subscription) return true;
+  const { endpoint } = subscription;
+  const [removed, ended] = await Promise.all([
+    server
+      ? createReminderClient({ ...server, timeoutMs: TURN_OFF_TIMEOUT_MS })
+          .remove(endpoint)
+          .then(
+            () => true,
+            () => false,
+          )
+      : false,
+    subscription.unsubscribe().catch(() => false),
+  ]);
+  try {
     await navigator.clearAppBadge?.();
   } catch {
-    // Nothing was subscribed, or the browser already dropped it.
+    // Only the count on the icon; opening Recall again corrects it.
   }
+  return removed || ended;
 }
 
 /** Show the due count on the app's icon, on devices that have reminders turned on. */

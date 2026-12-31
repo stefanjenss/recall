@@ -8,7 +8,7 @@ import { checkBackupSize, countWorkspace, parseBackupText, type WorkspaceCounts,
 import { browserTimeZone, formatDateTime, supportedTimeZones } from '../../domain/time';
 import { SESSION_SIZES, type AiFeedbackMode, type ReadingSize, type SessionSize } from '../../domain/types';
 import { useOffline } from '../../offline/register';
-import { unsubscribe } from '../../reminders/device';
+import { STILL_ON_WARNING, turnOffReminders } from '../../reminders/device';
 import { downloadContentExport, downloadFullBackup } from '../backupActions';
 import { ConfirmDialog, Notice, PageHeader, Segmented } from '../components/common';
 import { ReminderSettings } from './ReminderSettings';
@@ -100,15 +100,19 @@ export function Settings() {
     if (!restore) return;
     setRestoring(true);
     try {
+      // Restoring disconnects sync, and reminders come from the sync server. Keep the
+      // connection to turn them off with, but only once the restore has worked.
+      const server = await ws.repo.getSyncConfig();
       await ws.repo.replaceWorkspace(restore.data);
-      // Restoring disconnects sync, and reminders come from the sync server.
-      await unsubscribe();
+      const remindersOff = await turnOffReminders(server);
       await ws.refresh();
       setRestore(null);
       navigate(syncHost ? 'settings' : '');
       show(
         `Restored ${restore.counts.cards} cards and ${restore.counts.reviews} reviews from ${restore.name}.` +
-          (syncHost ? ' Sync is now off for this device; reconnect it under Sync between devices.' : ''),
+          (syncHost ? ' Sync is now off for this device; reconnect it under Sync between devices.' : '') +
+          (remindersOff ? '' : ` ${STILL_ON_WARNING}`),
+        remindersOff ? 'success' : 'warn',
       );
     } catch (err) {
       setRestoreErrors([`Restore failed and nothing was changed: ${err instanceof Error ? err.message : String(err)}`]);
@@ -121,13 +125,15 @@ export function Settings() {
   async function deleteEverything() {
     setBusy(true);
     try {
+      const server = await ws.repo.getSyncConfig();
       await ws.repo.deleteAllData();
-      await unsubscribe();
+      const remindersOff = await turnOffReminders(server);
       await ws.refresh();
       setDeleteOpen(false);
       setDeleteText('');
       navigate('');
-      show('All Recall data in this browser was deleted.', 'info');
+      if (remindersOff) show('All Recall data in this browser was deleted.', 'info');
+      else show(`All Recall data in this browser was deleted. ${STILL_ON_WARNING}`, 'warn');
     } finally {
       setBusy(false);
     }
