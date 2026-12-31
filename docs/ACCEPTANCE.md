@@ -8,7 +8,7 @@ on three Playwright projects: **desktop** (1440×900), **phone** (Pixel 7 emulat
 744×1133, touch). Safari has been tried by hand only on the iPad mini simulator (iOS 27.2); no real phones or tablets,
 and no Firefox, have been tested yet.
 
-Run everything with `npm test` (291 unit and server tests) and `npm run test:e2e` (134 end-to-end runs: 42 tests on all
+Run everything with `npm test` (319 unit and server tests) and `npm run test:e2e` (146 end-to-end runs: 46 tests on all
 three projects, the 2 sync tests once because they drive their own laptop and phone, and the 6 tests in
 `tablet.spec.ts` on the tablet project only).
 
@@ -77,6 +77,16 @@ Cards that follow the convention in [DATA.md](DATA.md#fill-in-the-blank-cards).
 | Backup, sync, offline, and failed saves with a blank card                                        | Not tested separately | These paths are unchanged and covered for ordinary cards        |
 | Axe and 320 CSS px reflow at the largest reading size                                            | **Pass**              | `blank.spec.ts`                                                 |
 | The 70-card Python deck; a real iPhone or iPad keyboard; a screen reader                         | **Untested**          |                                                                 |
+
+## Review reminders (post-P0)
+
+| Scenario                                                              | Status       | Evidence                                                                                                             |
+| --------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| One reminder a day, at the chosen local time, only when cards are due | **Pass**     | `tests/server/reminders.test.ts`, `tests/unit/reminders.test.ts` (timezones, clock changes, retries)                 |
+| Messages are encrypted and signed as the standards require            | **Pass**     | `reminders.test.ts`: the RFC 8291 example, a decrypting stand-in for the push service, and a signature check         |
+| Turning on, changing the time, turning off, and blocked permission    | **Pass**     | `reminders.spec.ts` with a stand-in push subscription, axe, and a 320 px phone                                       |
+| The service worker shows every push                                   | **Pass**     | `reminders.spec.ts` delivers pushes to the real worker through DevTools and records what it asks the browser to show |
+| Delivery through Apple, the icon badge, and tapping, on a real iPhone | **Untested** | Needs the updated server and a phone; follow [REMINDERS.md](REMINDERS.md)                                            |
 
 ## Sync between devices (post-P0)
 

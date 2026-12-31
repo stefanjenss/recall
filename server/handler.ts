@@ -23,6 +23,8 @@ import {
 } from '../src/sync/protocol';
 import { AI_API_PATH, validateGradeRequest, validateRubricDraftRequest, type AiErrorCode } from '../src/ai/protocol';
 import { AiError, disabledInfo, type AiService } from './ai';
+import { isPushEndpoint, REMINDERS_API_PATH, validateSaveReminder, type ReminderErrorCode } from '../src/reminders/protocol';
+import type { ReminderService } from './reminders';
 import type { ServerStore } from './store';
 
 export interface HandlerOptions {
@@ -37,6 +39,7 @@ export interface HandlerOptions {
   backupDir: string;
   /** AI feedback, or null when no model provider is configured. */
   ai?: AiService | null;
+  reminders?: ReminderService | null;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -44,6 +47,9 @@ export interface HandlerOptions {
 const API = `/${SYNC_API_PATH}`;
 const ANY_SYNC_API = `/${SYNC_API_ROOT}`;
 const AI_API = `/${AI_API_PATH}`;
+const REMINDERS_API = `/${REMINDERS_API_PATH}`;
+
+type AnyErrorCode = SyncErrorCode | AiErrorCode | ReminderErrorCode;
 
 const AI_STATUS: Record<AiErrorCode, number> = {
   'ai-disabled': 503,
@@ -89,7 +95,7 @@ const CSP = [
 class HttpError extends Error {
   constructor(
     readonly status: number,
-    readonly code: SyncErrorCode | AiErrorCode,
+    readonly code: AnyErrorCode,
     message: string,
   ) {
     super(message);
@@ -112,6 +118,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
   const allowed = new Set((options.allowedOrigins ?? []).map((o) => o.replace(/\/+$/, '')));
   const root = staticDir ? resolve(staticDir) : null;
   const ai = options.ai ?? null;
+  const reminders = options.reminders ?? null;
 
   function corsHeaders(request: Request): Record<string, string> {
     const origin = request.headers.get('origin');
@@ -143,7 +150,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
   }
 
   function error(request: Request, err: HttpError): Response {
-    const body: Omit<ErrorBody, 'error'> & { error: SyncErrorCode | AiErrorCode } = { error: err.code, message: err.message };
+    const body: Omit<ErrorBody, 'error'> & { error: AnyErrorCode } = { error: err.code, message: err.message };
     return json(request, err.status, body);
   }
 
@@ -279,6 +286,36 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
     }
   }
 
+  /** Review reminders. Uses the sync key; a reminder belongs to one device and isn't synced. */
+  async function remindersApi(request: Request, path: string): Promise<Response> {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    }
+    authorize(request);
+    if (!reminders || !['status', 'save', 'test', 'remove'].includes(path)) {
+      throw new HttpError(404, 'not-found', 'No such reminder endpoint.');
+    }
+    if (request.method !== 'POST') throw new HttpError(405, 'method-not-allowed', `${request.method} isn't supported here.`);
+    const body = await readJson(request);
+    if (path === 'save') {
+      const checked = validateSaveReminder(body);
+      if (!checked.ok) throw new HttpError(400, 'bad-request', checked.reason);
+      return json(request, 200, reminders.save(checked.value));
+    }
+    const endpoint = (body as { endpoint?: unknown } | null)?.endpoint ?? null;
+    if (path === 'status' && endpoint === null) return json(request, 200, reminders.status(null));
+    if (!isPushEndpoint(endpoint)) throw new HttpError(400, 'bad-request', 'Expected a push subscription address.');
+    if (path === 'remove') reminders.remove(endpoint);
+    if (path === 'test') {
+      const result = await reminders.test(endpoint);
+      if (!result || result.status === 'gone') {
+        throw new HttpError(404, 'reminder-not-found', 'Reminders are no longer on for this device. Turn them on again.');
+      }
+      if (result.status === 'failed') throw new HttpError(502, 'push-failed', result.reason);
+    }
+    return json(request, 200, reminders.status(endpoint));
+  }
+
   async function serveStatic(request: Request, pathname: string): Promise<Response> {
     const notFound = () => new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     if (!root) return notFound();
@@ -329,6 +366,9 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
       }
       if (url.pathname.startsWith(AI_API)) {
         return await aiApi(request, url.pathname.slice(AI_API.length));
+      }
+      if (url.pathname.startsWith(REMINDERS_API)) {
+        return await remindersApi(request, url.pathname.slice(REMINDERS_API.length));
       }
       if (url.pathname.startsWith(ANY_SYNC_API)) {
         // An app built for another protocol. Refuse before reading anything, so nothing is half-applied.

@@ -38,6 +38,8 @@ More screenshots, at desktop, iPad mini (landscape), and phone widths, are in [`
   import is validated and previewed before anything is saved.
 - **Progress:** 14-day activity, self-ratings (labelled as self-reported), cards with long intervals, a confidence vs.
   self-rating comparison, and your saved reflections.
+- **Review reminders:** one optional notification a day when cards are due, sent by the sync server, with the count on the
+  app's icon; see [`docs/REMINDERS.md`](docs/REMINDERS.md). Not yet verified on a real iPhone.
 - **Settings:** reading size, default session size, timezone, sync between devices, full backups and restore, content
   export, and deleting all data.
 
@@ -180,5 +182,5 @@ From the PRD, in priority order. Self-hosted sync (part of P2) is built; the res
   or wrong through a proxy on the sync server (Claude, a local model, or a hosted open-model provider). It hasn't been
   verified against a real model yet; see [`docs/AI.md`](docs/AI.md). In-app card generation and bulk rubric drafting
   aren't built.
-- **P2 — FSRS and more.** An FSRS scheduler (versioned, with a migration), burying related cards, reminders, and
+- **P2 — FSRS and more.** An FSRS scheduler (versioned, with a migration), burying related cards, and
   agent/MCP card saving. Sync is self-hosted and single-user; hosted, account-backed sync isn't planned.

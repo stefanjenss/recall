@@ -4,6 +4,7 @@ import { needsReconnect, useSync } from '../../app/sync';
 import { useWorkspace } from '../../app/workspace';
 import { formatAgo, formatDateTime } from '../../domain/time';
 import { isBlockedMixedContent, normalizeServerUrl, SyncError } from '../../sync/client';
+import { STILL_ON_WARNING } from '../../reminders/device';
 import type { JoinMode } from '../../sync/engine';
 import type { ServerInfo } from '../../sync/protocol';
 import { downloadFullBackup } from '../backupActions';
@@ -86,9 +87,11 @@ function Connected() {
   async function disconnect() {
     setBusy(true);
     try {
-      await sync.disconnect();
+      const { remindersOff } = await sync.disconnect();
       setConfirmDisconnect(false);
-      show('This device is no longer syncing. Its data stays here, and the server keeps its copy.', 'info');
+      const done = 'This device is no longer syncing. Its data stays here, and the server keeps its copy.';
+      if (remindersOff) show(done, 'info');
+      else show(`${done} ${STILL_ON_WARNING}`, 'warn');
     } finally {
       setBusy(false);
     }
