@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { BLANK, diagnoseBlank, followBlankKey, insertBlank, rawBlankKey, withBlankKey } from '../../domain/blank';
 import { charCount, LIMITS, MAX_DISTRACTORS, type CardField, type FieldError } from '../../domain/limits';
 import { CARD_KINDS, KIND_DESCRIPTIONS, KIND_LABELS, type CardContent, type CardKind } from '../../domain/types';
 import { CharCount, Markdown, OptionText } from './common';
@@ -53,6 +54,17 @@ function hasAnyChoice(c: ChoiceFormValues): boolean {
   return c.correct.trim() !== '' || c.distractors.some((d) => d.trim() !== '');
 }
 
+/** The fill-in-the-blank state of a form, which may not be a valid card yet. */
+function diagnoseForm({ question, answer, choices }: CardFormValues) {
+  return diagnoseBlank({
+    question,
+    answer,
+    choices: hasAnyChoice(choices)
+      ? { correct: choices.correct.trim(), distractors: choices.distractors.map((d) => d.trim()).filter(Boolean) }
+      : null,
+  });
+}
+
 export function CardFields({
   values,
   onChange,
@@ -69,12 +81,43 @@ export function CardFields({
   const id = useId();
   const [preview, setPreview] = useState(false);
   const [showChoices, setShowChoices] = useState(() => hasAnyChoice(values.choices));
+  const blank = diagnoseForm(values);
+  const [showBlank, setShowBlank] = useState(blank.hasMarker);
+  const questionInput = useRef<HTMLTextAreaElement>(null);
+  /** Until the learner has been in the question there's no cursor of theirs to use, so a blank goes at the end. */
+  const questionVisited = useRef(false);
   const errorFor = (field: CardField) => (showErrors ? errors.find((e) => e.field === field)?.message : undefined);
   const set = (field: Exclude<keyof CardFormValues, 'choices'>) => (e: { target: { value: string } }) =>
     onChange({ ...values, [field]: e.target.value });
   const choiceErrors = showErrors ? errors.filter((e) => e.field === 'choices') : [];
   const choicesOpen = showChoices || choiceErrors.length > 0;
   const setChoices = (patch: Partial<ChoiceFormValues>) => onChange({ ...values, choices: { ...values.choices, ...patch } });
+  const missingText = rawBlankKey(values.answer);
+  const blankStarted = blank.hasMarker || missingText !== '';
+
+  /** The form with new missing text: the answer's first line, and the correct option if it agreed until now. */
+  const withKey = (form: CardFormValues, text: string): CardFormValues => {
+    const answer = withBlankKey(form.answer, text);
+    return { ...form, answer, choices: followBlankKey(form.choices, rawBlankKey(form.answer), rawBlankKey(answer)) };
+  };
+
+  function addBlank() {
+    const length = values.question.length;
+    // A textarea keeps its selection after it loses focus.
+    const el = questionVisited.current ? questionInput.current : null;
+    const start = el?.selectionStart ?? length;
+    const end = el?.selectionEnd ?? length;
+    const selected = values.question.slice(start, end);
+    const { question, cursor } = insertBlank(values.question, start, end);
+    const next = { ...values, question };
+    // Blanking out a selected word makes that word the missing text, unless there already is some.
+    onChange(selected.trim() && !/[`\r\n]/.test(selected) && !missingText ? withKey(next, selected.trim()) : next);
+    window.setTimeout(() => {
+      questionInput.current?.focus();
+      questionInput.current?.setSelectionRange(cursor, cursor);
+    }, 0);
+  }
+
   const choiceCount = hasAnyChoice(values.choices) ? 1 + values.choices.distractors.filter((d) => d.trim() !== '').length : 0;
   const knownKind = (CARD_KINDS as readonly string[]).includes(values.kind);
 
@@ -175,7 +218,16 @@ export function CardFields({
         'question',
         'Question',
         (p) => (
-          <textarea {...p} rows={3} value={values.question} onChange={set('question')} />
+          <textarea
+            {...p}
+            ref={questionInput}
+            rows={3}
+            value={values.question}
+            onChange={set('question')}
+            onFocus={() => {
+              questionVisited.current = true;
+            }}
+          />
         ),
         {
           hint: 'One focused learning objective. Markdown works: lists, `inline code`, and fenced code blocks.',
@@ -183,6 +235,79 @@ export function CardFields({
           value: values.question,
         },
       )}
+      <div className="card-fields__blank">
+        <button
+          type="button"
+          className="button button--quiet"
+          aria-expanded={showBlank}
+          aria-controls={`${id}-blank`}
+          onClick={() => setShowBlank((v) => !v)}
+        >
+          {showBlank ? 'Hide fill in the blank' : 'Fill in the blank'}
+          <span className="muted"> · {blank.key !== null ? 'ready' : blank.hasMarker ? 'needs a fix' : 'optional'}</span>
+        </button>
+        {showBlank ? (
+          <fieldset id={`${id}-blank`} className="choice-fields" aria-describedby={`${id}-blank-hint`}>
+            <legend className="field__label">Fill in the blank</legend>
+            <p id={`${id}-blank-hint`} className="field__hint">
+              Put one blank in the question, or select a word there and insert a blank over it. The missing text is kept in
+              backticks on the answer’s first line. For an ordinary card, start the answer with anything else.
+            </p>
+            <button type="button" className="button button--secondary" onClick={addBlank}>
+              Insert blank
+            </button>
+            <div className="field">
+              <div className="field__label-row">
+                <label htmlFor={`${id}-blank-key`} className="field__label">
+                  Missing text
+                </label>
+                <CharCount count={charCount(missingText)} limit={LIMITS.choice} />
+              </div>
+              <input
+                id={`${id}-blank-key`}
+                type="text"
+                className="card-fields__key"
+                value={missingText}
+                onChange={(e) => onChange(withKey(values, e.target.value))}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby={`${id}-blank-status`}
+              />
+            </div>
+            <div id={`${id}-blank-status`} role="status">
+              {blank.key !== null ? (
+                <p>
+                  <span aria-hidden="true">✓ </span>Ready. Practice will ask for <code>{blank.key}</code>, matched exactly.
+                </p>
+              ) : blankStarted ? (
+                <>
+                  <p>Until this is fixed, it’s an ordinary card:</p>
+                  <ul>
+                    {blank.problems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p>
+                  No blank yet. The question marks it with five underscores: <code>{BLANK}</code>
+                </p>
+              )}
+            </div>
+            {missingText.trim() && values.choices.correct.trim() && values.choices.correct.trim() !== missingText.trim() ? (
+              <button
+                type="button"
+                className="button button--secondary"
+                onClick={() => setChoices({ correct: missingText.trim() })}
+              >
+                Replace the correct option with the missing text
+              </button>
+            ) : null}
+          </fieldset>
+        ) : null}
+      </div>
       {field(
         'answer',
         'Answer',

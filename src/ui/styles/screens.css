@@ -309,6 +309,19 @@
   max-height: 60vh;
 }
 
+.practice__blank {
+  max-width: 24rem; /* the same for every card, so the width doesn't hint at the answer */
+  font-family: var(--font-mono);
+}
+
+.practice__result--correct {
+  color: var(--rate-good);
+}
+
+.practice__result--incorrect {
+  color: var(--danger);
+}
+
 .practice__frozen {
   padding: 1rem 1.25rem;
   border-radius: var(--radius);
@@ -324,6 +337,11 @@
   font-size: var(--text-body);
   line-height: var(--leading-study);
   max-width: var(--measure);
+}
+
+.practice__frozen-text--code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
 }
 
 .practice__answer {

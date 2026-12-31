@@ -15,6 +15,7 @@ import {
   type ImportDraft,
 } from '../../content/import';
 import { STARTER_CARDS } from '../../content/starter';
+import { diagnoseBlank } from '../../domain/blank';
 import { newId } from '../../domain/ids';
 import { duplicateKey, IMPORT_MAX_CARDS, validateCardInput } from '../../domain/limits';
 import { KIND_LABELS } from '../../domain/types';
@@ -251,6 +252,12 @@ function ImportCards() {
   const checks = useMemo(() => checkDrafts(batchDrafts, ws.activeCards), [batchDrafts, ws.activeCards]);
   const plan = planImport(batchDrafts, checks);
 
+  const kept = batchDrafts.flatMap((d, i) => (!d.removed && checks[i]!.content ? [checks[i]!.content] : []));
+  const blanks = kept.map(diagnoseBlank);
+  const blankCount = blanks.filter((b) => b.key !== null).length;
+  const brokenBlanks = blanks.filter((b) => b.key === null && b.hasMarker).length;
+  const choiceSets = kept.filter((c) => c.choices).length;
+
   function updateDraft(key: string, patch: Partial<ImportDraft>) {
     setParsed((p) => (p ? { ...p, drafts: p.drafts.map((d) => (d.key === key ? { ...d, ...patch } : d)) } : p));
   }
@@ -394,6 +401,11 @@ function ImportCards() {
                 <strong>Tab-separated text:</strong> one card per line, columns in this order: <code>question</code>,{' '}
                 <code>answer</code>, optional <code>topic</code>. A header row with those names is skipped.
               </li>
+              <li>
+                <strong>Fill in the blank:</strong> put exactly five underscores in the question, and make the answer’s first line
+                only the missing text in backticks. If the card has <code>choices</code>, its <code>correct</code> option must be
+                the same text.
+              </li>
               <li>Content imports never include review history: every imported card starts as new.</li>
             </ul>
           </details>
@@ -455,6 +467,17 @@ function ImportCards() {
             ) : null}
             {plan.removed ? <> · {plan.removed} removed</> : null}
           </p>
+          {blankCount || brokenBlanks || choiceSets ? (
+            <p>
+              {[
+                blankCount ? `${blankCount} fill in the blank` : '',
+                choiceSets ? `${choiceSets} multiple choice` : '',
+                brokenBlanks ? `${brokenBlanks} with a blank that won’t work (see below)` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          ) : null}
           <p className="muted">Imported cards start as new and become due now. Nothing is saved until you confirm.</p>
 
           <ol className="draft-list">
@@ -504,6 +527,7 @@ function DraftRow({
   const [editing, setEditing] = useState(false);
   const hasError = !!check.rowError || check.errors.length > 0;
   const values = formValuesFrom(draft.input);
+  const blank = check.content ? diagnoseBlank(check.content) : null;
   const status = draft.removed
     ? 'removed'
     : hasError
@@ -536,8 +560,19 @@ function DraftRow({
       <p className="draft__meta">
         {values.topic.trim() || 'General'} · {KIND_LABELS[values.kind as keyof typeof KIND_LABELS] ?? values.kind}
         {values.source.trim() ? ' · has source' : ''}
+        {blank && blank.key !== null ? ' · fill in the blank' : ''}
         {values.choices.correct.trim() ? ' · multiple choice' : ''}
       </p>
+      {!draft.removed && blank && blank.key === null && blank.hasMarker ? (
+        <div className="draft__dup">
+          <p>This looks like fill in the blank, but it will be added as an ordinary card:</p>
+          <ul>
+            {blank.problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {!draft.removed && check.rowError ? <p className="field__error">{check.rowError}</p> : null}
       {!draft.removed && check.errors.length > 0 ? (
         <ul className="draft__errors">

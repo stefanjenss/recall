@@ -8,7 +8,7 @@ on three Playwright projects: **desktop** (1440×900), **phone** (Pixel 7 emulat
 744×1133, touch). Safari has been tried by hand only on the iPad mini simulator (iOS 27.2); no real phones or tablets,
 and no Firefox, have been tested yet.
 
-Run everything with `npm test` (243 unit and server tests) and `npm run test:e2e` (110 end-to-end runs: 34 tests on all
+Run everything with `npm test` (291 unit and server tests) and `npm run test:e2e` (134 end-to-end runs: 42 tests on all
 three projects, the 2 sync tests once because they drive their own laptop and phone, and the 6 tests in
 `tablet.spec.ts` on the tablet project only).
 
@@ -60,6 +60,23 @@ checks. AC23–AC27 cover quick checks (PRD §7, §8); the quick-check screens a
 | Works offline after the first visit (beyond the PRD)                             | **Pass**: `offline.spec.ts` shuts the server down, then reloads and completes a review from the service worker cache; with the browser offline (airplane mode), a reload still opens Today |
 | New versions never interrupt a session                                           | **Pass**: `offline.spec.ts` publishes a new build mid-answer; the prompt appears, nothing reloads until "Reload now", and the draft survives                                               |
 | The service worker never answers or caches sync API requests                     | **Pass**: `offline.spec.ts` checks that `api/` fetches and page loads bypass the worker and that nothing under `api/` is cached                                                            |
+
+## Fill in the blank (post-P0)
+
+Cards that follow the convention in [DATA.md](DATA.md#fill-in-the-blank-cards).
+
+| Scenario                                                                                         | Status                | Evidence                                                        |
+| ------------------------------------------------------------------------------------------------ | --------------------- | --------------------------------------------------------------- |
+| Only the documented shape counts as a blank; anything else stays an ordinary card                | **Pass**              | `blank.test.ts`                                                 |
+| Exact checking, with an empty reveal neutral                                                     | **Pass**              | `blank.test.ts`; `blank.spec.ts`                                |
+| The learner's rating schedules the card, whatever the check said                                 | **Pass**              | `blank.spec.ts` rates a wrong answer Good and a right one Again |
+| Draft, confidence, and result survive reloads; an edited card can't be rated from a stale screen | **Pass**              | `blank.spec.ts`                                                 |
+| Show options keeps the draft and scores only the pick                                            | **Pass**              | `blank.spec.ts`                                                 |
+| Import counts, warnings, and fixes; writing and editing with options in step                     | **Pass**              | `blank.spec.ts`                                                 |
+| Export and reimport keep the key and explanation                                                 | **Pass**              | `blank.test.ts`                                                 |
+| Backup, sync, offline, and failed saves with a blank card                                        | Not tested separately | These paths are unchanged and covered for ordinary cards        |
+| Axe and 320 CSS px reflow at the largest reading size                                            | **Pass**              | `blank.spec.ts`                                                 |
+| The 70-card Python deck; a real iPhone or iPad keyboard; a screen reader                         | **Untested**          |                                                                 |
 
 ## Sync between devices (post-P0)
 

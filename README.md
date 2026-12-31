@@ -25,6 +25,8 @@ More screenshots, at desktop, iPad mini (landscape), and phone widths, are in [`
 - **Practice:** the question comes first. Type an answer or say it aloud, optionally record your confidence, reveal the
   answer, and rate it Again, Hard, Good, or Easy. Each rating button shows when the card will come back. Space reveals
   and 1–4 rate, but only when you aren't typing.
+- **Fill in the blank:** cards with `_____` in the question take a short typed answer and check it exactly, on the
+  device. You still choose the rating. See the [card format](docs/DATA.md#fill-in-the-blank-cards).
 - **Quick checks:** a lighter, multiple-choice session for cards that have options. Pick with 1–4, see the right answer
   and the full explanation, and continue with Space. Recognition is easier than recall, so a correct pick never
   lengthens a card's interval, a miss counts as Again, and after two quick checks in a row a card waits for a full

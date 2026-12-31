@@ -401,6 +401,21 @@ before 2021), and the same turned sideways.
   from 14px to 15px (`--text-hint`), and secondary text (`--ink-2`) from `#51605a` to `#3f4d47`, which takes it from
   at least 5.4:1 to at least 7:1 on every light surface. Dates, counts, and other metadata stay at 14px.
 
+## Fill in the blank (December 2026)
+
+- **A text convention, not a field.** `_____` in the question plus a backticked first answer line makes a card fill in
+  the blank ([DATA.md](DATA.md#fill-in-the-blank-cards)). Nothing in storage, sync, backups, or the import format
+  changed. The cost: an existing card that happens to match gains typed checking.
+- **Checked exactly, rated by the learner.** The check never picks or limits a rating. AI feedback isn't offered on
+  these cards, because an exact match needs none.
+- **No claim after an edit.** If the card changed after the attempt began, a reload shows the new text beside the old
+  answer, so practice says it wasn't checked.
+- **Two small rendering changes.** Five underscores alone on a line are Markdown for a divider; they now show as the
+  blank. List excerpts keep the blank instead of stripping its underscores.
+- **The editor keeps the correct option in step** with the missing text while the two agree. If they differ, it says so
+  and replaces the option only on request.
+- **Deferred:** several blanks, alternative answers, case-insensitive cards, and a session filter.
+
 ## Not done, on purpose
 
 - No dark mode. A dark variant should be designed, not inverted.

@@ -178,6 +178,32 @@ Add knowledge → Import cards (`src/content/import.ts`).
   transaction as the cards, so retrying or double-clicking returns "already imported" instead of adding the cards twice.
 - Imported cards start as new and due now.
 
+## Fill-in-the-blank cards
+
+There is no field or card type for these. A card is fill in the blank when its text has this shape
+(`src/domain/blank.ts`), so storage, `recall-v1`, backups, and sync carry it unchanged and older clients show it as an
+ordinary card:
+
+1. The question, before Markdown, has exactly one run of five or more underscores, and that run is exactly five
+   (`_____`). Shorter runs, as in `__init__`, don't count.
+2. The answer's first line is only the missing text in backticks. It can't be empty, contain a backtick, start or end
+   with a space, or be over 500 characters. Put a blank line before the explanation.
+3. If the card has `choices`, `choices.correct` is exactly the same text, without backticks.
+
+````json
+{
+  "question": "Which keyword tests identity?\n\n```python\nif x _____ None:\n```",
+  "answer": "`is`\n\n```python\nif x is None:\n```\n\n`==` can be overridden.",
+  "choices": { "correct": "is", "distractors": ["==", "in"] }
+}
+````
+
+Anything else is an ordinary card. The import preview counts the blanks, and explains a five-underscore question that
+doesn't qualify without blocking it. To keep a matching card ordinary, start its answer with other text.
+
+The typed answer is compared after trimming its ends; case, punctuation, and inner spaces count. The result is worked
+out for display and never stored: the review keeps the raw `response` and the learner's rating, as for any full recall.
+
 ## Options import — `recall-options-v1`
 
 Add knowledge → Add options (`src/content/optionsImport.ts`) gives cards that already exist multiple-choice options,
