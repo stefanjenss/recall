@@ -303,6 +303,19 @@ so the wash and hero rows were calculated by hand against the darkest or lightes
 | Warning text on warn-soft                   | 6.4       |
 | Control border on white                     | 3.6       |
 
+## Review reminders (December 2026)
+
+- **The sync server sends them.** A web app can't schedule its own notification on iPhone, so something that's always
+  on has to. The server already knows what's due. Without a sync server there are no reminders.
+- **One a day, only when cards are due,** with counts and no card text. A late server catches up within three hours
+  rather than notifying at an odd time.
+- **One payload, two readers.** Safari 18.4 and later shows a Declarative Web Push without running any code; other browsers pass
+  the same JSON to the service worker. `app_badge` sits at the top level, where WebKit's parser reads it.
+- **No new dependency.** Encryption (RFC 8291) and signing (RFC 8292) are about 100 lines on `node:crypto`, checked against
+  the RFC's worked example. The server sends only to known push services, so a request can't aim it at the home network.
+- **Turning off works from either side.** The app asks the server to forget the device and ends the browser's subscription,
+  which makes the push service answer "gone". It warns only if both fail, and never blocks disconnecting or deleting.
+
 ## AI feedback (November 2026)
 
 PRD section 9, P1. The owner authorized the route on 2026-11-12: a proxy on the self-hosted sync server that can reach

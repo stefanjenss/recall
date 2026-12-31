@@ -61,6 +61,16 @@ checks. AC23–AC27 cover quick checks (PRD §7, §8); the quick-check screens a
 | New versions never interrupt a session                                           | **Pass**: `offline.spec.ts` publishes a new build mid-answer; the prompt appears, nothing reloads until "Reload now", and the draft survives                                               |
 | The service worker never answers or caches sync API requests                     | **Pass**: `offline.spec.ts` checks that `api/` fetches and page loads bypass the worker and that nothing under `api/` is cached                                                            |
 
+## Review reminders (post-P0)
+
+| Scenario                                                              | Status       | Evidence                                                                                                             |
+| --------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| One reminder a day, at the chosen local time, only when cards are due | **Pass**     | `tests/server/reminders.test.ts`, `tests/unit/reminders.test.ts` (timezones, clock changes, retries)                 |
+| Messages are encrypted and signed as the standards require            | **Pass**     | `reminders.test.ts`: the RFC 8291 example, a decrypting stand-in for the push service, and a signature check         |
+| Turning on, changing the time, turning off, and blocked permission    | **Pass**     | `reminders.spec.ts` with a stand-in push subscription, axe, and a 320 px phone                                       |
+| The service worker shows every push                                   | **Pass**     | `reminders.spec.ts` delivers pushes to the real worker through DevTools and records what it asks the browser to show |
+| Delivery through Apple, the icon badge, and tapping, on a real iPhone | **Untested** | Needs the updated server and a phone; follow [REMINDERS.md](REMINDERS.md)                                            |
+
 ## Sync between devices (post-P0)
 
 Self-hosted sync from [SYNC.md](SYNC.md). Verified on macOS with Node 22.20 and Google Chrome through Playwright, because

@@ -29,6 +29,8 @@ spec is `docs/PRD.md`; read the relevant section before changing behavior.
   `markChanged` in the same transaction, which needs `'meta'` and `'outbox'` in its store list. `src/sync/` (except
   `client.ts` and `engine.ts`) is shared with the server and must stay pure. Conflict rules live only in
   `src/sync/merge.ts` and run only on the server. Wire format changes bump `SYNC_PROTOCOL`.
+- Review reminders (`docs/REMINDERS.md`): the server sends them; `src/domain/reminders.ts` decides when and what. They never
+  include card text. Every push must show a notification, or Safari withdraws permission.
 
 ## Offline and deployment
 
