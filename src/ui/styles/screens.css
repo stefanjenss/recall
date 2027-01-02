@@ -1016,7 +1016,8 @@ button.choice:disabled {
 }
 
 .draft--duplicate,
-.draft--kept {
+.draft--kept,
+.draft--ordinary {
   border-left-color: var(--warn);
 }
 
@@ -1045,7 +1046,8 @@ button.choice:disabled {
 }
 
 .draft--duplicate .draft__status,
-.draft--kept .draft__status {
+.draft--kept .draft__status,
+.draft--ordinary .draft__status {
   color: var(--warn);
 }
 

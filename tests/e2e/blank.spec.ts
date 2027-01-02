@@ -161,17 +161,24 @@ test('import counts blanks, explains broken ones without blocking them, and leav
   ).toBeVisible();
   const row = page.locator('.draft').nth(2);
   await expect(row).toContainText('6 underscores long');
+  await expect(row.locator('.draft__status')).toHaveText('Will import as ordinary card');
+  await expect(page.locator('.draft__status').first()).toHaveText('Ready');
   await expect(page.locator('.draft').nth(3)).not.toContainText(/blank/);
 
   // Fixing it in the preview updates the count.
   await row.getByRole('button', { name: 'Edit' }).click();
   await row.getByRole('textbox', { name: 'Question' }).fill('Use _____ here.');
   await expect(page.getByText('3 fill in the blank · 2 multiple choice')).toBeVisible();
+  await expect(row.locator('.draft__status')).toHaveText('Ready');
   await page.getByRole('button', { name: 'Add 4 cards' }).click();
   await expect(page.getByText(/^Added 4 cards/).first()).toBeVisible();
 
-  await previewCards(page, [COUNT_EQUAL, IDENTITY]);
+  // The counts are of what will be added, so skipped duplicates are left out until they're kept.
+  await previewCards(page, [COUNT_EQUAL, IDENTITY, { ...IDENTITY, question: 'Is `x _____ None` right?' }]);
   await expect(page.getByText('2 duplicates skipped')).toBeVisible();
+  await expect(page.getByText('1 fill in the blank', { exact: true })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Keep it anyway' }).first().check();
+  await expect(page.getByText('2 fill in the blank · 1 multiple choice')).toBeVisible();
 });
 
 test('writing and editing a blank: insert at the cursor, options stay in step, discard restores', async ({ page }) => {

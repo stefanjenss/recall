@@ -252,11 +252,11 @@ function ImportCards() {
   const checks = useMemo(() => checkDrafts(batchDrafts, ws.activeCards), [batchDrafts, ws.activeCards]);
   const plan = planImport(batchDrafts, checks);
 
-  const kept = batchDrafts.flatMap((d, i) => (!d.removed && checks[i]!.content ? [checks[i]!.content] : []));
-  const blanks = kept.map(diagnoseBlank);
+  // Only what will be added: duplicates being skipped and removed cards don't count.
+  const blanks = plan.toAdd.map(diagnoseBlank);
   const blankCount = blanks.filter((b) => b.key !== null).length;
   const brokenBlanks = blanks.filter((b) => b.key === null && b.hasMarker).length;
-  const choiceSets = kept.filter((c) => c.choices).length;
+  const choiceSets = plan.toAdd.filter((c) => c.choices).length;
 
   function updateDraft(key: string, patch: Partial<ImportDraft>) {
     setParsed((p) => (p ? { ...p, drafts: p.drafts.map((d) => (d.key === key ? { ...d, ...patch } : d)) } : p));
@@ -528,6 +528,7 @@ function DraftRow({
   const hasError = !!check.rowError || check.errors.length > 0;
   const values = formValuesFrom(draft.input);
   const blank = check.content ? diagnoseBlank(check.content) : null;
+  const brokenBlank = blank !== null && blank.key === null && blank.hasMarker;
   const status = draft.removed
     ? 'removed'
     : hasError
@@ -536,7 +537,9 @@ function DraftRow({
         ? draft.keepDuplicate
           ? 'kept'
           : 'duplicate'
-        : 'ok';
+        : brokenBlank
+          ? 'ordinary'
+          : 'ok';
 
   return (
     <li className={`draft draft--${status}`}>
@@ -551,7 +554,9 @@ function DraftRow({
                 ? 'Duplicate · skipped'
                 : status === 'kept'
                   ? 'Duplicate · keeping'
-                  : 'Ready'}
+                  : status === 'ordinary'
+                    ? 'Will import as ordinary card'
+                    : 'Ready'}
         </span>
       </div>
       <p className="draft__question">
@@ -563,9 +568,9 @@ function DraftRow({
         {blank && blank.key !== null ? ' · fill in the blank' : ''}
         {values.choices.correct.trim() ? ' · multiple choice' : ''}
       </p>
-      {!draft.removed && blank && blank.key === null && blank.hasMarker ? (
+      {!draft.removed && brokenBlank ? (
         <div className="draft__dup">
-          <p>This looks like fill in the blank, but it will be added as an ordinary card:</p>
+          <p>This looks like fill in the blank, but the blank won’t work:</p>
           <ul>
             {blank.problems.map((p) => (
               <li key={p}>{p}</li>
