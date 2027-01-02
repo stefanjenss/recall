@@ -788,6 +788,20 @@
   margin-top: 0;
 }
 
+.choice-fields ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.choice-fields li,
+.card-fields__blank [role='status'] p {
+  overflow-wrap: anywhere;
+}
+
+.card-fields__key {
+  font-family: var(--font-mono);
+}
+
 .choice-fields__input {
   field-sizing: content;
   max-height: 12rem;

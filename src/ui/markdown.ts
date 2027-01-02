@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+import { BLANK } from '../domain/blank';
 
 // Safe Markdown for prompts and answers: paragraphs, lists, emphasis, inline
 // code, fenced code, and links. Raw HTML is escaped (html: false) and
@@ -16,6 +17,10 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   token.attrSet('rel', 'noopener noreferrer');
   return defaultLinkOpen(tokens, idx, options, env, self);
 };
+
+// Five underscores alone on a line are a fill-in-the-blank marker, which Markdown would draw as a divider.
+md.renderer.rules.hr = (tokens, idx, options, _env, self) =>
+  tokens[idx]!.markup === BLANK ? `<p>${BLANK}</p>\n` : self.renderToken(tokens, idx, options);
 
 // Code blocks scroll horizontally inside their own region, so they must be
 // reachable by keyboard.
@@ -52,7 +57,7 @@ export function plainExcerpt(source: string, max = 180): string {
     .replace(/```[\s\S]*?```/g, ' [code] ')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[*_#>]+/g, '')
+    .replace(/_{5,}|[*#>]+|_/g, (m) => (m.length >= 5 && m[0] === '_' ? m : '')) // keeps fill-in-the-blank markers
     .replace(/\s+/g, ' ')
     .trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;

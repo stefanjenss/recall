@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { href, navigate } from '../../app/router';
 import { useWorkspace } from '../../app/workspace';
+import { blankKey, checkBlank, type BlankResult } from '../../domain/blank';
 import { canQuickCheck } from '../../domain/choices';
 import { charCount, LIMITS, overLimitMessage } from '../../domain/limits';
 import { DAY_MS, formatInterval, previewQuickCheck, previewRatings, QUICK_CHECK_LIMIT } from '../../domain/scheduler';
@@ -35,6 +36,12 @@ type Problem =
   | { kind: 'paused' }
   | { kind: 'deleted' }
   | { kind: 'session-changed' };
+
+const BLANK_RESULTS: Record<BlankResult, { mark: string; text: string }> = {
+  correct: { mark: '✓', text: 'Correct' },
+  incorrect: { mark: '✗', text: 'Doesn’t match' },
+  unanswered: { mark: '', text: 'Revealed without a typed answer' },
+};
 
 const DRAFT_DEBOUNCE_MS = 400;
 
@@ -385,6 +392,10 @@ export function Practice() {
   const isNewCard = state?.schedule?.reviewCount === 0;
   const canShowOptions = !quick && !!state?.schedule && canQuickCheck(card, state.schedule);
   const suggested = assessment?.suggestedRating ?? null;
+  // A fill-in-the-blank card is answered in one line and checked here. Switched to options, it's a normal quick check.
+  const key = quick ? null : blankKey(card);
+  // After an edit the answer on screen isn't the one this attempt was for, so there's nothing fair to check against.
+  const blankResult = key !== null && card.contentVersion === attempt.cardVersion ? checkBlank(attempt.response, key) : null;
   const problemNotice = problem ? (
     <ProblemNotice problem={problem} onRetry={commit} onSkip={skipCard} onLoadUpdated={loadUpdated} onReload={load} />
   ) : null;
@@ -432,6 +443,12 @@ export function Practice() {
               <span>{MODE_LABELS['quick-check']}</span>
             </>
           ) : null}
+          {key !== null ? (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>Fill in the blank</span>
+            </>
+          ) : null}
           {isNewCard ? (
             <>
               <span aria-hidden="true"> · </span>
@@ -473,26 +490,54 @@ export function Practice() {
             <div className={`field${inputError ? ' has-error' : ''}`}>
               <div className="field__label-row">
                 <label htmlFor="response" className="field__label">
-                  Your answer
+                  {key !== null ? 'Missing text' : 'Your answer'}
                 </label>
                 <CharCount count={charCount(response)} limit={LIMITS.response} />
               </div>
               <p id="response-hint" className="field__hint">
-                Type it, or say it aloud and leave this blank. Retrieve first, then check.
+                {key !== null
+                  ? 'Enter only what replaces the five underscores. Case matters.'
+                  : 'Type it, or say it aloud and leave this blank. Retrieve first, then check.'}
               </p>
-              <textarea
-                id="response"
-                className="practice__response"
-                value={response}
-                onChange={(e) => {
-                  setResponse(e.target.value);
-                  setInputError(null);
-                }}
-                rows={5}
-                aria-describedby={inputError ? 'response-hint response-error' : 'response-hint'}
-                aria-invalid={inputError ? true : undefined}
-                disabled={phase === 'revealing'}
-              />
+              {key !== null ? (
+                <input
+                  id="response"
+                  type="text"
+                  className="practice__blank"
+                  value={response}
+                  onChange={(e) => {
+                    setResponse(e.target.value);
+                    setInputError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    // Enter that picks an IME suggestion, or is held down, isn't a request to check.
+                    // Safari ends the composition first, and only keyCode 229 still says so.
+                    if (e.key === 'Enter' && (e.repeat || e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault();
+                  }}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="done"
+                  aria-describedby={inputError ? 'response-hint response-error' : 'response-hint'}
+                  aria-invalid={inputError ? true : undefined}
+                  readOnly={phase === 'revealing'}
+                />
+              ) : (
+                <textarea
+                  id="response"
+                  className="practice__response"
+                  value={response}
+                  onChange={(e) => {
+                    setResponse(e.target.value);
+                    setInputError(null);
+                  }}
+                  rows={5}
+                  aria-describedby={inputError ? 'response-hint response-error' : 'response-hint'}
+                  aria-invalid={inputError ? true : undefined}
+                  disabled={phase === 'revealing'}
+                />
+              )}
               {inputError ? (
                 <p id="response-error" className="field__error">
                   {inputError}
@@ -513,7 +558,21 @@ export function Practice() {
             />
             {problemNotice}
             <div className="button-row">
-              <button type="submit" className="button button--primary button--large" disabled={phase === 'revealing'}>
+              {key !== null ? (
+                <button
+                  type="submit"
+                  className="button button--primary button--large"
+                  disabled={phase === 'revealing' || !response.trim()}
+                >
+                  Check answer <kbd aria-hidden="true">Enter</kbd>
+                </button>
+              ) : null}
+              <button
+                type={key !== null ? 'button' : 'submit'}
+                className={`button button--large ${key !== null ? 'button--secondary' : 'button--primary'}`}
+                onClick={key !== null ? () => void reveal() : undefined}
+                disabled={phase === 'revealing'}
+              >
                 Reveal answer <kbd aria-hidden="true">Space</kbd>
               </button>
               {canShowOptions ? (
@@ -537,12 +596,21 @@ export function Practice() {
           </form>
         ) : (
           <>
+            {blankResult ? (
+              // Focused on reveal, which is also what announces the result: a live region would say it twice.
+              <h2 ref={answerHeading} tabIndex={-1} className={`choices__result practice__result--${blankResult}`}>
+                {BLANK_RESULTS[blankResult].mark ? <span aria-hidden="true">{BLANK_RESULTS[blankResult].mark} </span> : null}
+                {BLANK_RESULTS[blankResult].text}
+              </h2>
+            ) : key !== null ? (
+              <p className="muted">This card was edited after you answered, so your answer wasn’t checked.</p>
+            ) : null}
             <section className="practice__frozen" aria-labelledby="your-answer-title">
               <h2 id="your-answer-title" className="eyebrow">
                 Your answer
               </h2>
               {attempt.response.trim() ? (
-                <p className="practice__frozen-text">{attempt.response}</p>
+                <p className={`practice__frozen-text${key !== null ? ' practice__frozen-text--code' : ''}`}>{attempt.response}</p>
               ) : (
                 <p className="muted">No typed answer (answered aloud or skipped typing).</p>
               )}
@@ -550,21 +618,24 @@ export function Practice() {
             </section>
 
             <section className="practice__answer" aria-labelledby="answer-title">
-              <h2 id="answer-title" className="eyebrow" ref={answerHeading} tabIndex={-1}>
+              <h2 id="answer-title" className="eyebrow" ref={blankResult ? undefined : answerHeading} tabIndex={-1}>
                 Answer
               </h2>
               <Markdown source={card.answer} className="practice__answer-text" />
               <SourceLine source={card.source} />
             </section>
 
-            <AiFeedback
-              sessionId={session.id}
-              attempt={attempt}
-              card={card}
-              assessment={assessment}
-              onAssessment={setAssessment}
-              disabled={saving || ratingBlocked}
-            />
+            {/* A blank is checked exactly, on this device. */}
+            {key === null ? (
+              <AiFeedback
+                sessionId={session.id}
+                attempt={attempt}
+                card={card}
+                assessment={assessment}
+                onAssessment={setAssessment}
+                disabled={saving || ratingBlocked}
+              />
+            ) : null}
 
             {problemNotice}
 

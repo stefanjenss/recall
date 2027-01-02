@@ -14,6 +14,7 @@ import {
   type OptionsRow,
 } from '../../content/optionsImport';
 import { newId } from '../../domain/ids';
+import { blankKey } from '../../domain/blank';
 import { IMPORT_MAX_CARDS, MAX_DISTRACTORS } from '../../domain/limits';
 import type { CardChoices } from '../../domain/types';
 import { Notice, OptionText } from '../components/common';
@@ -339,6 +340,7 @@ function OptionsEntry({
   onInclude: (value: boolean) => void;
 }) {
   const { status, card } = check;
+  const key = card ? blankKey({ ...card, choices: null }) : null;
   const [tone, label] = ((): [string, string] => {
     switch (status) {
       case 'ready':
@@ -394,6 +396,12 @@ function OptionsEntry({
       ) : null}
       {check.choices && status !== 'unchanged' ? (
         <ChoiceList title={status === 'replace' ? 'Proposed options' : 'Options'} choices={check.choices} />
+      ) : null}
+      {key !== null && check.choices && check.choices.correct !== key ? (
+        <p className="draft__dup">
+          This card is fill in the blank, and the correct option isn’t exactly <code>{key}</code>. With these options it becomes
+          an ordinary card.
+        </p>
       ) : null}
       {status === 'replace' && card?.choices ? <ChoiceList title="Current options" choices={card.choices} /> : null}
       {status === 'replace' ? (

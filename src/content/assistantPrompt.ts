@@ -1,3 +1,4 @@
+import { BLANK } from '../domain/blank';
 import { IMPORT_MAX_CARDS, LIMITS, MAX_DISTRACTORS } from '../domain/limits';
 import type { Card } from '../domain/types';
 import { OPTIONS_FORMAT } from './optionsImport';
@@ -53,6 +54,16 @@ HOW TO WRITE THE CARDS
 - If the material is unclear or too thin for a card, leave that card out rather than guessing.
 - ${topicLine}
 
+FILL IN THE BLANK
+When the thing to remember is a short exact term (a method name, keyword, flag, or phrase), make the card fill in the blank. The learner types the missing text and it must match exactly, so use this only when one answer is right.
+- Put exactly one blank in the question, written as exactly five underscores: ${BLANK}. In a sentence, write it as inline code. In a fenced code block, write only the underscores.
+- Give enough context that only one answer fits.
+- The first line of the answer is only the missing text in backticks, with nothing else on that line. Then a blank line, then the completed example and a short explanation.
+- If the card has "choices", "correct" must be exactly the missing text, without backticks.
+- For example:
+  "question": "Which keyword makes this generator hand back each total?\\n\\n\`\`\`python\\n${BLANK} total\\n\`\`\`"
+  "answer": "\`yield\`\\n\\n\`\`\`python\\nyield total\\n\`\`\`\\n\\n\`return\` would end the function at the first total."
+
 MULTIPLE-CHOICE OPTIONS
 Each card can also carry a multiple-choice version in "choices", used for quick checks when the learner wants a lighter review. The question and full answer stay the main card.
 ${OPTION_GUIDANCE}
@@ -93,6 +104,7 @@ ${JSON.stringify(list, null, 2)}
 
 HOW TO WRITE THE OPTIONS
 - Base the options on the card's question and answer. The correct option must agree with the answer; don't add facts the answer doesn't support.
+- Some cards are fill in the blank: the question has ${BLANK} and the answer's first line is only the missing text in backticks. For those, "correct" must be exactly that text, without the backticks.
 ${OPTION_GUIDANCE}
 
 OUTPUT
